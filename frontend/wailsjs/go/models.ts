@@ -226,6 +226,22 @@ export namespace backend {
 	        this.mapHeight = source["mapHeight"];
 	    }
 	}
+	export class Settings {
+	    language: string;
+	    dark: boolean;
+	    accent: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Settings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.language = source["language"];
+	        this.dark = source["dark"];
+	        this.accent = source["accent"];
+	    }
+	}
 
 }
 

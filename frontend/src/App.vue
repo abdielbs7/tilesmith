@@ -1,5 +1,6 @@
 <script setup>
-import {computed, onMounted, onUnmounted, ref} from 'vue'
+import {computed, onMounted, onUnmounted, ref, watch} from 'vue'
+import {usePrimeVue} from 'primevue/config'
 import Toolbar from 'primevue/toolbar'
 import Button from 'primevue/button'
 import SelectButton from 'primevue/selectbutton'
@@ -15,8 +16,10 @@ import LayersPanel from './components/LayersPanel.vue'
 import PropertiesPanel from './components/PropertiesPanel.vue'
 import NewMapDialog from './components/NewMapDialog.vue'
 import MapPropertiesDialog from './components/MapPropertiesDialog.vue'
+import SettingsDialog from './components/SettingsDialog.vue'
 import DocumentTabs from './components/DocumentTabs.vue'
-import {strings} from './strings'
+import {strings, locale} from './strings'
+import {primeLocales} from './i18n/primevue-locale'
 import {
   editor,
   activeLayer,
@@ -48,8 +51,17 @@ import {
 
 const toast = useToast()
 const confirm = useConfirm()
+const primevue = usePrimeVue()
+// El idioma de los textos propios de PrimeVue (ej. el "No available options"
+// del Tree de LayersPanel cuando no hay mapa) se sincroniza con el de la app;
+// immediate para que tambien aplique el idioma ya cargado al montar (ver
+// store/settings.js).
+watch(locale, (code) => {
+  primevue.config.locale = primeLocales[code] || primeLocales.en
+}, {immediate: true})
 const showNewMapDialog = ref(false)
 const showMapPropertiesDialog = ref(false)
+const showSettingsDialog = ref(false)
 
 const tileToolOptions = [
   {value: 'stamp', icon: 'pi pi-pencil', title: strings.app.tools.stamp},
@@ -302,25 +314,25 @@ onUnmounted(() => {
         </span>
       </template>
       <template #end>
-        <Button :label="strings.app.autoMap" icon="pi pi-sparkles" text :disabled="!editor.mapData"
-                :title="strings.app.autoMapTitle" @click="onAutoMap"/>
+        <Button icon="pi pi-sparkles" text :disabled="!editor.mapData" :title="strings.app.autoMapTitle" @click="onAutoMap"/>
         <Button icon="pi pi-map" text :disabled="!editor.mapData" :title="strings.app.mapProperties"
                 @click="showMapPropertiesDialog = true"/>
-        <Button :label="strings.app.newMap" icon="pi pi-plus" text @click="showNewMapDialog = true"/>
-        <Button :label="strings.app.open" icon="pi pi-folder-open" text @click="onOpen"/>
-        <Button :label="strings.app.save" icon="pi pi-save" text :disabled="!editor.mapData" @click="onSave"/>
-        <Button :label="strings.app.saveAs" icon="pi pi-copy" text :disabled="!editor.mapData" @click="onSaveAs"/>
-        <Button :label="strings.app.saveAll" icon="pi pi-save" text :disabled="editor.documents.length < 2" @click="onSaveAll"/>
+        <Button icon="pi pi-plus" text :title="strings.app.newMap" @click="showNewMapDialog = true"/>
+        <Button icon="pi pi-folder-open" text :title="strings.app.open" @click="onOpen"/>
+        <Button icon="pi pi-save" text :disabled="!editor.mapData" :title="strings.app.save" @click="onSave"/>
+        <Button icon="pi pi-copy" text :disabled="!editor.mapData" :title="strings.app.saveAs" @click="onSaveAs"/>
+        <Button icon="pi pi-clone" text :disabled="editor.documents.length < 2" :title="strings.app.saveAll" @click="onSaveAll"/>
+        <Button icon="pi pi-cog" text :title="strings.app.settings" @click="showSettingsDialog = true"/>
       </template>
     </Toolbar>
 
     <DocumentTabs @close="requestCloseDocument"/>
 
     <Splitter class="body">
-      <SplitterPanel :size="65" :minSize="35">
+      <SplitterPanel :size="72" :minSize="40">
         <MapCanvas/>
       </SplitterPanel>
-      <SplitterPanel :size="35" :minSize="20">
+      <SplitterPanel :size="28" :minSize="18">
         <Splitter layout="vertical" class="sidebar">
           <SplitterPanel :size="35" :minSize="15">
             <TilesetPalette/>
@@ -337,6 +349,7 @@ onUnmounted(() => {
 
     <NewMapDialog v-model:visible="showNewMapDialog"/>
     <MapPropertiesDialog v-model:visible="showMapPropertiesDialog"/>
+    <SettingsDialog v-model:visible="showSettingsDialog"/>
     <Toast position="bottom-right"/>
     <ConfirmDialog/>
   </div>
@@ -352,6 +365,56 @@ onUnmounted(() => {
 .toolbar {
   border-radius: 0;
   flex-shrink: 0;
+}
+
+/* Dejar que flex-wrap decida solo donde cortar la barra (lo que habia antes)
+   es impredecible: con 3 items de ancho distinto, el corte puede caer entre
+   cualquier par y dejar huecos raros. Con order+flex-basis forzamos un corte
+   fijo: titulo y botones de archivo (1 y 2) siempre comparten la primera
+   fila -- quedan uno a cada punta, "normal" -- y las herramientas de pintar
+   (3, flex-basis:100%) nunca entran ahi, van solas a una segunda fila,
+   alineadas a la izquierda (justify-content:flex-start) como una barra
+   comun. flex-shrink:0 en start/end evita que el titulo se corte si alguna
+   vez quedan apretados en esa primera fila. */
+.toolbar :deep(.p-toolbar-start) {
+  order: 1;
+  flex-shrink: 0;
+}
+.toolbar :deep(.p-toolbar-end) {
+  order: 2;
+  flex-shrink: 0;
+}
+.toolbar :deep(.p-toolbar-center) {
+  order: 3;
+  flex-basis: 100%;
+  justify-content: flex-start;
+}
+
+/* El ancho real donde entra todo en una sola fila varia un poco segun como
+   renderice las fuentes/iconos cada maquina (medido ~1000px en un entorno,
+   pero se vio un caso real donde a ~1040px todavia no entraba comodo). Sin
+   flex-wrap:nowrap, cuando el contenido no entra por poco, el navegador
+   envuelve el ULTIMO elemento (archivo, order 3) solo a su propia fila --
+   se ve invertido/raro (herramientas arriba con el titulo, archivo solo
+   abajo) en vez del corte a 2 filas de mas arriba. Con nowrap forzado,
+   mientras no se cumpla esta media query todo se mantiene en una sola
+   fila sin importar si entra exacto o un poco justo -- nunca un corte a
+   medias. El ancho del corte ademas se subio con mas margen de seguridad
+   para no depender de un numero tan ajustado. A partir de aca se vuelve al
+   orden natural (titulo / herramientas / archivo): el propio space-between
+   del Toolbar deja las herramientas flotando en el medio, entre el titulo y
+   los botones de archivo, sin necesidad de forzar un centrado propio. */
+@media (min-width: 1200px) {
+  .toolbar {
+    flex-wrap: nowrap;
+  }
+  .toolbar :deep(.p-toolbar-center) {
+    order: 2;
+    flex-basis: auto;
+  }
+  .toolbar :deep(.p-toolbar-end) {
+    order: 3;
+  }
 }
 
 .logo {

@@ -10,6 +10,10 @@ export function ApplyAutoMap(arg1) {
   return window['go']['backend']['App']['ApplyAutoMap'](arg1);
 }
 
+export function LoadSettings() {
+  return window['go']['backend']['App']['LoadSettings']();
+}
+
 export function NewMap(arg1) {
   return window['go']['backend']['App']['NewMap'](arg1);
 }
@@ -44,4 +48,8 @@ export function PickTilesetImages() {
 
 export function SaveMap(arg1, arg2) {
   return window['go']['backend']['App']['SaveMap'](arg1, arg2);
+}
+
+export function SaveSettings(arg1) {
+  return window['go']['backend']['App']['SaveSettings'](arg1);
 }
