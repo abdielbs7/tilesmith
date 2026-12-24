@@ -6,6 +6,8 @@ export function AddTileset(arg1:backend.AddTilesetParams):Promise<backend.AddTil
 
 export function ApplyAutoMap(arg1:backend.ApplyAutoMapParams):Promise<backend.AutoMapResult>;
 
+export function LoadSettings():Promise<backend.Settings>;
+
 export function NewMap(arg1:backend.NewMapParams):Promise<backend.EditorState>;
 
 export function OpenMap(arg1:string):Promise<backend.EditorState>;
@@ -23,3 +25,5 @@ export function PickTilesetImage():Promise<string>;
 export function PickTilesetImages():Promise<Array<string>>;
 
 export function SaveMap(arg1:string,arg2:backend.EditorState):Promise<void>;
+
+export function SaveSettings(arg1:backend.Settings):Promise<void>;
