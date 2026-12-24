@@ -4,16 +4,17 @@ import Tabs from 'primevue/tabs'
 import TabList from 'primevue/tablist'
 import Tab from 'primevue/tab'
 import {editor, listDocuments, switchToDocument} from '../store/editor'
+import {strings} from '../strings'
 
 const emit = defineEmits(['close'])
 
 const tabs = computed(() => listDocuments())
 
-// Nombre de pestaña: el archivo (sin ruta) o "Mapa sin título" si nunca se
-// guardó; un "*" adelante si tiene cambios sin guardar -- mismo indicador
-// (sin ícono aparte) que usa Tiled real.
+// Nombre de pestaña: el archivo (sin ruta) o "Untitled map" si nunca se
+// guardo; un "*" adelante si tiene cambios sin guardar -- mismo indicador
+// (sin icono aparte) que usa Tiled real.
 function labelFor(doc) {
-  const name = doc.path ? doc.path.split('/').pop() : 'Mapa sin título'
+  const name = doc.path ? doc.path.split('/').pop() : strings.documentTabs.untitledMap
   return doc.dirty ? `* ${name}` : name
 }
 
@@ -28,8 +29,8 @@ function onTabChange(value) {
       <TabList>
         <Tab v-for="doc in tabs" :key="doc.index" :value="doc.index">
           <span class="doc-tab">
-            <span class="doc-tab-label" :title="doc.path || 'Mapa sin título'">{{ labelFor(doc) }}</span>
-            <i class="pi pi-times" title="Cerrar mapa" @click.stop="emit('close', doc.index)"></i>
+            <span class="doc-tab-label" :title="doc.path || strings.documentTabs.untitledMap">{{ labelFor(doc) }}</span>
+            <i class="pi pi-times" :title="strings.documentTabs.closeTab" @click.stop="emit('close', doc.index)"></i>
           </span>
         </Tab>
       </TabList>

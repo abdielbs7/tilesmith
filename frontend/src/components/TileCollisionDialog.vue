@@ -4,11 +4,12 @@ import Dialog from 'primevue/dialog'
 import Button from 'primevue/button'
 import SelectButton from 'primevue/selectbutton'
 import {editor, activeTileset, tileCollisionObjects, setTileCollisionObjects} from '../store/editor'
+import {strings} from '../strings'
 
 const visible = defineModel('visible', {default: false})
 
-// Tamaño fijo de ampliación: a la escala nativa del tile (16/32/64px, lo
-// normal) sería imposible dibujar una forma de colisión con precisión.
+// Tamano fijo de ampliacion: a la escala nativa del tile (16/32/64px, lo
+// normal) seria imposible dibujar una forma de colision con precision.
 const ZOOM = 8
 
 const bundle = computed(() => activeTileset())
@@ -17,9 +18,9 @@ const firstGid = computed(() => editor.mapData?.tilesets?.[editor.activeTilesetI
 const localId = computed(() => editor.selectedGid - firstGid.value)
 const isCollection = computed(() => !tileset.value?.image)
 
-// En modo colección cada tile tiene su propio ancho/alto de imagen (ej. un
-// edificio más grande que la grilla); en modo imagen única todos comparten
-// el tamaño de celda del tileset.
+// En modo coleccion cada tile tiene su propio ancho/alto de imagen (ej. un
+// edificio mas grande que la grilla); en modo imagen unica todos comparten
+// el tamano de celda del tileset.
 const tileSize = computed(() => {
   if (!tileset.value) return {w: 0, h: 0}
   if (isCollection.value) {
@@ -29,17 +30,17 @@ const tileSize = computed(() => {
   return {w: tileset.value.tilewidth, h: tileset.value.tileheight}
 })
 
-const toolOptions = [
-  {value: 'select', icon: 'pi pi-arrows-alt', title: 'Seleccionar (click en una forma)'},
-  {value: 'rect', icon: 'pi pi-stop', title: 'Rectángulo (arrastrar)'},
-  {value: 'ellipse', icon: 'pi pi-circle', title: 'Elipse (arrastrar)'},
-  {value: 'point', icon: 'pi pi-map-marker', title: 'Punto (click)'},
-]
+const toolOptions = computed(() => [
+  {value: 'select', icon: 'pi pi-arrows-alt', title: strings.tileCollisionDialog.tools.select},
+  {value: 'rect', icon: 'pi pi-stop', title: strings.tileCollisionDialog.tools.rect},
+  {value: 'ellipse', icon: 'pi pi-circle', title: strings.tileCollisionDialog.tools.ellipse},
+  {value: 'point', icon: 'pi pi-map-marker', title: strings.tileCollisionDialog.tools.point},
+])
 const tool = ref('rect')
 
 const canvasRef = ref(null)
-// Copia de trabajo en píxeles del tile (sin el factor ZOOM); no toca
-// editor.mapData hasta "Guardar", así que cancelar de verdad descarta todo.
+// Copia de trabajo en pixeles del tile (sin el factor ZOOM); no toca
+// editor.mapData hasta "Save", asi que cancelar de verdad descarta todo.
 const shapes = ref([])
 const selectedIndex = ref(null)
 let bgImage = null
@@ -54,8 +55,8 @@ watch(visible, (open) => {
   loadBackground()
 })
 
-// flush:'post' por la misma razón que en TilesetPalette.vue: el <canvas> de
-// este diálogo recién existe en el DOM una vez que Vue procesa el v-if de
+// flush:'post' por la misma razon que en TilesetPalette.vue: el <canvas> de
+// este dialogo recien existe en el DOM una vez que Vue procesa el v-if de
 // PrimeVue Dialog para mostrar su contenido, no antes.
 watch(visible, () => render(), {flush: 'post'})
 
@@ -212,11 +213,10 @@ function onSave() {
 </script>
 
 <template>
-  <Dialog v-model:visible="visible" header="Colisión del tile" modal :style="{width: '32rem'}">
+  <Dialog v-model:visible="visible" :header="strings.tileCollisionDialog.header" modal :style="{width: '32rem'}">
     <template v-if="tileset">
       <p class="hint">
-        Define la forma de colisión de este tile (#{{ localId }}). No se dibuja en el mapa: es solo
-        carga de datos para que el juego que use este mapa la lea.
+        {{ strings.tileCollisionDialog.hint(localId) }}
       </p>
       <div class="toolbar">
         <SelectButton v-model="tool" :options="toolOptions" optionValue="value" :allowEmpty="false">
@@ -225,8 +225,8 @@ function onSave() {
           </template>
         </SelectButton>
         <Button icon="pi pi-trash" text size="small" :disabled="selectedIndex === null"
-                title="Borrar la forma seleccionada" @click="deleteSelected"/>
-        <Button label="Borrar todo" text size="small" :disabled="!shapes.length" @click="clearAll"/>
+                :title="strings.tileCollisionDialog.deleteSelected" @click="deleteSelected"/>
+        <Button :label="strings.tileCollisionDialog.clearAll" text size="small" :disabled="!shapes.length" @click="clearAll"/>
       </div>
       <div class="canvas-wrap">
         <canvas
@@ -237,11 +237,11 @@ function onSave() {
             @mouseleave="onMouseUp"
         ></canvas>
       </div>
-      <p v-if="!shapes.length" class="hint">Sin formas de colisión todavía.</p>
+      <p v-if="!shapes.length" class="hint">{{ strings.tileCollisionDialog.noShapes }}</p>
     </template>
     <template #footer>
-      <Button label="Cancelar" text @click="visible = false"/>
-      <Button label="Guardar" @click="onSave"/>
+      <Button :label="strings.common.cancel" text @click="visible = false"/>
+      <Button :label="strings.tileCollisionDialog.save" @click="onSave"/>
     </template>
   </Dialog>
 </template>

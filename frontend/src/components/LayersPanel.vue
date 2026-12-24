@@ -14,6 +14,7 @@ import {
   beginSnapshotEdit,
   endSnapshotEdit,
 } from '../store/editor'
+import {strings} from '../strings'
 
 // Renombrar: doble click en el nombre lo cambia por un <input> nativo (no
 // InputText de PrimeVue, para poder enfocarlo con una ref de DOM directa en
@@ -44,9 +45,9 @@ function onFocusOut(ev) {
   endSnapshotEdit()
 }
 
-// La capa en el índice 0 del mapa es el fondo (se dibuja primero). Acá se
-// lista al revés (como Photoshop/Tiled): la que se dibuja más arriba
-// (índice más alto) aparece primero en la lista, para que "Subir" mueva la
+// La capa en el indice 0 del mapa es el fondo (se dibuja primero). Aca se
+// lista al reves (como Photoshop/Tiled): la que se dibuja mas arriba
+// (indice mas alto) aparece primero en la lista, para que "Subir" mueva la
 // capa hacia arriba tanto en el dibujo como en esta lista.
 const nodes = computed(() => {
   if (!editor.mapData) return []
@@ -69,14 +70,14 @@ function layerAt(index) {
 <template>
   <div class="layers-panel" @focusin="onFocusIn" @focusout="onFocusOut">
     <div class="layers-toolbar">
-      <Button icon="pi pi-th-large" text size="small" @click="addTileLayer" title="Agregar capa de tiles"/>
-      <Button icon="pi pi-objects-column" text size="small" @click="addObjectLayer" title="Agregar capa de objetos"/>
+      <Button icon="pi pi-th-large" text size="small" @click="addTileLayer" :title="strings.layersPanel.addTileLayer"/>
+      <Button icon="pi pi-objects-column" text size="small" @click="addObjectLayer" :title="strings.layersPanel.addObjectLayer"/>
       <Button icon="pi pi-trash" text size="small" :disabled="editor.mapData?.layers.length <= 1"
-              @click="removeLayer(editor.activeLayerIndex)" title="Eliminar capa activa"/>
+              @click="removeLayer(editor.activeLayerIndex)" :title="strings.layersPanel.removeLayer"/>
       <Button icon="pi pi-arrow-up" text size="small" :disabled="editor.activeLayerIndex >= editor.mapData?.layers.length - 1"
-              @click="moveLayer(editor.activeLayerIndex, 1)" title="Subir (dibujar más arriba)"/>
+              @click="moveLayer(editor.activeLayerIndex, 1)" :title="strings.layersPanel.moveUp"/>
       <Button icon="pi pi-arrow-down" text size="small" :disabled="editor.activeLayerIndex <= 0"
-              @click="moveLayer(editor.activeLayerIndex, -1)" title="Bajar (dibujar más abajo)"/>
+              @click="moveLayer(editor.activeLayerIndex, -1)" :title="strings.layersPanel.moveDown"/>
     </div>
     <Tree
         :value="nodes"
@@ -90,18 +91,18 @@ function layerAt(index) {
               class="pi"
               :class="layerAt(Number(node.key)).visible ? 'pi-eye' : 'pi-eye-slash'"
               @click.stop="toggleLayerVisibility(Number(node.key))"
-              title="Mostrar/ocultar capa"
+              :title="strings.layersPanel.toggleVisibility"
           ></i>
           <i
               class="pi"
               :class="layerAt(Number(node.key)).locked ? 'pi-lock' : 'pi-lock-open'"
               @click.stop="toggleLayerLocked(Number(node.key))"
-              title="Bloquear/desbloquear capa (bloqueada no se puede editar)"
+              :title="strings.layersPanel.toggleLocked"
           ></i>
           <i
               class="pi type-icon"
               :class="layerAt(Number(node.key)).type === 'objectgroup' ? 'pi-objects-column' : 'pi-th-large'"
-              :title="layerAt(Number(node.key)).type === 'objectgroup' ? 'Capa de objetos' : 'Capa de tiles'"
+              :title="layerAt(Number(node.key)).type === 'objectgroup' ? strings.layersPanel.objectLayer : strings.layersPanel.tileLayer"
           ></i>
           <input
               v-if="editingIndex === Number(node.key)"
@@ -113,7 +114,7 @@ function layerAt(index) {
               @keydown.escape="stopRename"
               @blur="stopRename"
           />
-          <span v-else @dblclick="startRename(Number(node.key))" title="Doble click para renombrar">{{ node.label }}</span>
+          <span v-else @dblclick="startRename(Number(node.key))" :title="strings.layersPanel.renameHint">{{ node.label }}</span>
         </span>
       </template>
     </Tree>

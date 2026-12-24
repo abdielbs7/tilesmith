@@ -6,21 +6,22 @@ import SelectButton from 'primevue/selectbutton'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
 import {editor, addTilesetToMap} from '../store/editor'
+import {strings} from '../strings'
 
 const visible = defineModel('visible', {default: false})
 
 const modeOptions = [
-  {value: 'single', label: 'Imagen única'},
-  {value: 'collection', label: 'Colección de imágenes'},
+  {value: 'single', label: strings.common.singleImage},
+  {value: 'collection', label: strings.common.collection},
 ]
 const mode = ref('single')
 const isCollection = computed(() => mode.value === 'collection')
 
 const form = reactive({tileWidth: 32, tileHeight: 32})
 
-// Al abrir, parte del tamaño de tile del mapa como sugerencia (lo más común
+// Al abrir, parte del tamano de tile del mapa como sugerencia (lo mas comun
 // es que un tileset nuevo comparta grilla con el resto), pero se puede
-// cambiar: un mapa puede tener tilesets de distinto tamaño de tile, como en
+// cambiar: un mapa puede tener tilesets de distinto tamano de tile, como en
 // Tiled real.
 watch(visible, (v) => {
   if (!v || !editor.mapData) return
@@ -47,25 +48,25 @@ async function onAdd() {
 </script>
 
 <template>
-  <Dialog v-model:visible="visible" header="Agregar tileset" modal :style="{width: '24rem'}">
+  <Dialog v-model:visible="visible" :header="strings.addTilesetDialog.header" modal :style="{width: '24rem'}">
     <div class="field">
-      <label>Tipo de tileset</label>
+      <label>{{ strings.common.tilesetTypeLabel }}</label>
       <SelectButton v-model="mode" :options="modeOptions" optionLabel="label" optionValue="value" :allowEmpty="false"/>
       <p v-if="isCollection" class="hint">
-        Una imagen por tile (ej. un edificio por archivo), cada una de su propio tamaño — se elige a continuación.
+        {{ strings.addTilesetDialog.collectionHint }}
       </p>
     </div>
     <div v-if="!isCollection" class="field">
-      <label>Tamaño de tile (px)</label>
+      <label>{{ strings.common.tileSizeLabel }}</label>
       <div class="row">
-        <InputNumber v-model="form.tileWidth" :min="1" placeholder="Ancho" fluid/>
-        <InputNumber v-model="form.tileHeight" :min="1" placeholder="Alto" fluid/>
+        <InputNumber v-model="form.tileWidth" :min="1" :placeholder="strings.common.width" fluid/>
+        <InputNumber v-model="form.tileHeight" :min="1" :placeholder="strings.common.height" fluid/>
       </div>
     </div>
     <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
     <template #footer>
-      <Button label="Cancelar" severity="secondary" text @click="visible = false"/>
-      <Button :label="isCollection ? 'Elegir imágenes y agregar' : 'Elegir imagen y agregar'" icon="pi pi-image"
+      <Button :label="strings.common.cancel" severity="secondary" text @click="visible = false"/>
+      <Button :label="isCollection ? strings.addTilesetDialog.chooseImagesAndAdd : strings.addTilesetDialog.chooseImageAndAdd" icon="pi pi-image"
               :loading="adding" @click="onAdd"/>
     </template>
   </Dialog>

@@ -1,12 +1,13 @@
 <script setup>
 import {computed, onMounted, ref, watch} from 'vue'
 import {editor, centerViewportOn, tilesetIndexForGid} from '../store/editor'
+import {strings} from '../strings'
 
 const MAX_SIZE = 180
 
-// Un color fijo por índice de tileset (no por "es colección o no"), para que
-// el minimapa se lea de un vistazo cuando el mapa combina más de uno (ej.
-// piso vs. edificios), cíclico si hubiera más tilesets que colores.
+// Un color fijo por indice de tileset (no por "es coleccion o no"), para que
+// el minimapa se lea de un vistazo cuando el mapa combina mas de uno (ej.
+// piso vs. edificios), ciclico si hubiera mas tilesets que colores.
 const TILESET_COLORS = [
   'rgba(130, 170, 110, 0.85)',
   'rgba(200, 170, 110, 0.85)',
@@ -32,12 +33,12 @@ const box = computed(() => {
   return {width: Math.max(1, Math.round(mapW * scale)), height: Math.max(1, Math.round(mapH * scale)), scale}
 })
 
-// Solo vale la pena precargar la imagen real acá cuando hay un único tileset
-// y es de imagen única: es el caso común (mapa solo de piso) y el resultado
-// se ve mucho mejor que un bloque de color. Con más de un tileset, o uno de
-// colección, se simplifica a bloques de color (ver draw): cargar acá también
-// cada imagen suelta sería triplicar trabajo que MapCanvas.vue ya hace, y es
-// donde de verdad importa verlo nítido.
+// Solo vale la pena precargar la imagen real aca cuando hay un unico tileset
+// y es de imagen unica: es el caso comun (mapa solo de piso) y el resultado
+// se ve mucho mejor que un bloque de color. Con mas de un tileset, o uno de
+// coleccion, se simplifica a bloques de color (ver draw): cargar aca tambien
+// cada imagen suelta seria triplicar trabajo que MapCanvas.vue ya hace, y es
+// donde de verdad importa verlo nitido.
 function loadImage() {
   const onlyBundle = editor.tilesets.length === 1 ? editor.tilesets[0] : null
   if (!onlyBundle?.tilesetImageDataUrl) {
@@ -155,7 +156,7 @@ watch(() => editor.zoom, requestDraw)
       :width="box.width"
       :height="box.height"
       @click="onClick"
-      title="Click para saltar a esa parte del mapa"
+      :title="strings.minimapOverlay.title"
   ></canvas>
 </template>
 

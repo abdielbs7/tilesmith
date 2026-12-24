@@ -1,33 +1,33 @@
 // Package automap implementa un subconjunto del auto-mapeo de Tiled: buscar
-// un patrón en un mapa y estampar otro patrón donde matchea.
+// un patron en un mapa y estampar otro patron donde matchea.
 //
-// Un "mapa de reglas" es un mapa común (el mismo mapjson.Map que cualquier
-// mapa de Tilesmith/Tiled), con capas de tiles nombradas según la
-// convención de Tiled:
+// Un "mapa de reglas" es un mapa comun (el mismo mapjson.Map que cualquier
+// mapa de Tilesmith/Tiled), con capas de tiles nombradas segun la
+// convencion de Tiled:
 //
 //   - "input_<capa>":    lo que tiene que HABER en la capa <capa> del mapa
-//     destino. Una celda vacía (gid 0) no restringe nada ahí.
+//     destino. Una celda vacia (gid 0) no restringe nada ahi.
 //   - "inputnot_<capa>": lo que NO puede haber en la capa <capa> del mapa
-//     destino. Una celda vacía tampoco restringe nada.
+//     destino. Una celda vacia tampoco restringe nada.
 //   - "output_<capa>":   lo que se estampa en la capa <capa> del mapa
-//     destino cuando la regla matchea. Una celda vacía deja esa posición
+//     destino cuando la regla matchea. Una celda vacia deja esa posicion
 //     del destino sin tocar (no borra nada).
 //
-// Cada grupo de celdas no vacías conectadas (8 direcciones) entre todas las
+// Cada grupo de celdas no vacias conectadas (8 direcciones) entre todas las
 // capas input/inputnot/output de un mapa de reglas es una regla distinta,
-// así que un solo mapa de reglas puede traer varias reglas separadas por
-// espacio vacío entre ellas.
+// asi que un solo mapa de reglas puede traer varias reglas separadas por
+// espacio vacio entre ellas.
 //
 // Esto es un subconjunto deliberado del auto-mapeo real de Tiled. No
-// soporta (todavía): grupos de entrada alternativos (input1_X/input2_X),
+// soporta (todavia): grupos de entrada alternativos (input1_X/input2_X),
 // salidas aleatorias/con peso (output1_X/output2_X + Probability), los
 // tiles especiales de matching (Empty/Ignore/NonEmpty/Other/Negate),
 // StrictEmpty, coincidencia con flips/rotaciones, capas de objetos como
 // salida, rules.txt encadenando varios mapas de reglas, ni las opciones de
-// rule_options (ModX/ModY/Probability/Disabled/IgnoreLock). Lo que sí hace
-// (un único input/inputnot/output por capa destino, con 0 = comodín, en
-// capas de tiles) cubre el caso de uso más común: "donde el mapa se vea
-// así, reemplazalo por esto otro".
+// rule_options (ModX/ModY/Probability/Disabled/IgnoreLock). Lo que si hace
+// (un unico input/inputnot/output por capa destino, con 0 = comodin, en
+// capas de tiles) cubre el caso de uso mas comun: "donde el mapa se vea
+// asi, reemplazalo por esto otro".
 package automap
 
 import (
@@ -44,9 +44,9 @@ const (
 	prefixOutput   = "output_"
 )
 
-// rule es una regla ya recortada de su mapa de reglas: un rectángulo de
+// rule es una regla ya recortada de su mapa de reglas: un rectangulo de
 // ancho x alto, con para cada capa destino que toca (por nombre) una
-// grilla de valores normalizados (ver normalize): 0 = sin restricción /
+// grilla de valores normalizados (ver normalize): 0 = sin restriccion /
 // sin tocar, cualquier otro valor = ese tile local + 1.
 type rule struct {
 	width, height int
@@ -55,8 +55,8 @@ type rule struct {
 	output        map[string][]int
 }
 
-// match es una regla que matcheó en una posición concreta del mapa destino
-// (esquina superior izquierda del rectángulo de la regla).
+// match es una regla que matcheo en una posicion concreta del mapa destino
+// (esquina superior izquierda del rectangulo de la regla).
 type match struct {
 	rule     *rule
 	row, col int
@@ -64,8 +64,8 @@ type match struct {
 
 // Apply busca en target todas las posiciones donde matchea alguna regla del
 // mapa de reglas ruleMap, y estampa sus salidas. target se modifica in
-// place. Devuelve cuántas veces matcheó alguna regla (0 = no se tocó nada).
-// targetFirstGid y ruleFirstGid son el firstgid del (único) tileset de cada
+// place. Devuelve cuantas veces matcheo alguna regla (0 = no se toco nada).
+// targetFirstGid y ruleFirstGid son el firstgid del (unico) tileset de cada
 // mapa; hace falta para traducir gids entre los dos, que pueden no
 // coincidir aunque usen la misma imagen de tileset.
 func Apply(target *mapjson.Map, targetFirstGid int, ruleMap *mapjson.Map, ruleFirstGid int) (int, error) {
@@ -74,10 +74,10 @@ func Apply(target *mapjson.Map, targetFirstGid int, ruleMap *mapjson.Map, ruleFi
 	outputLayers := roleLayers(ruleMap, prefixOutput)
 
 	if len(inputLayers) == 0 && len(inputNotLayers) == 0 {
-		return 0, fmt.Errorf(`el mapa de reglas no tiene ninguna capa de tiles "input_<capa>" o "inputnot_<capa>"`)
+		return 0, fmt.Errorf(`rule map has no "input_<layer>" or "inputnot_<layer>" tile layer`)
 	}
 	if len(outputLayers) == 0 {
-		return 0, fmt.Errorf(`el mapa de reglas no tiene ninguna capa de tiles "output_<capa>"`)
+		return 0, fmt.Errorf(`rule map has no "output_<layer>" tile layer`)
 	}
 
 	mask := make([]bool, ruleMap.Width*ruleMap.Height)
@@ -96,7 +96,7 @@ func Apply(target *mapjson.Map, targetFirstGid int, ruleMap *mapjson.Map, ruleFi
 
 	regions := connectedRegions(ruleMap.Width, ruleMap.Height, mask)
 	if len(regions) == 0 {
-		return 0, fmt.Errorf("el mapa de reglas no tiene ninguna celda con contenido en sus capas input/inputnot/output")
+		return 0, fmt.Errorf("rule map has no cell with content in its input/inputnot/output layers")
 	}
 
 	rules := make([]rule, len(regions))
@@ -119,7 +119,7 @@ func Apply(target *mapjson.Map, targetFirstGid int, ruleMap *mapjson.Map, ruleFi
 		}
 	}
 
-	// Orden de aplicación de Tiled por defecto: de arriba hacia abajo, y
+	// Orden de aplicacion de Tiled por defecto: de arriba hacia abajo, y
 	// de izquierda a derecha dentro de cada fila.
 	sort.Slice(matches, func(i, j int) bool {
 		if matches[i].row != matches[j].row {
@@ -137,7 +137,7 @@ func Apply(target *mapjson.Map, targetFirstGid int, ruleMap *mapjson.Map, ruleFi
 
 // roleLayers junta las capas de tiles de m cuyo nombre empieza con prefix,
 // indexadas por el nombre de la capa destino (lo que sigue al prefijo). Si
-// hay más de una con el mismo nombre, gana la de más abajo (el índice más
+// hay mas de una con el mismo nombre, gana la de mas abajo (el indice mas
 // bajo en Layers), como en Tiled.
 func roleLayers(m *mapjson.Map, prefix string) map[string][]int {
 	layers := map[string][]int{}
@@ -158,7 +158,7 @@ func roleLayers(m *mapjson.Map, prefix string) map[string][]int {
 }
 
 // connectedRegions encuentra los grupos de celdas en mask conectadas en 8
-// direcciones, y devuelve el rectángulo [minX, minY, maxX, maxY] de cada
+// direcciones, y devuelve el rectangulo [minX, minY, maxX, maxY] de cada
 // grupo.
 func connectedRegions(width, height int, mask []bool) [][4]int {
 	visited := make([]bool, len(mask))
@@ -205,7 +205,7 @@ func connectedRegions(width, height int, mask []bool) [][4]int {
 	return regions
 }
 
-// buildRule recorta de cada capa de ruleMap el rectángulo de region,
+// buildRule recorta de cada capa de ruleMap el rectangulo de region,
 // normalizando sus gids (ver normalize).
 func buildRule(ruleMap *mapjson.Map, firstGid int, region [4]int, inputLayers, inputNotLayers, outputLayers map[string][]int) rule {
 	minX, minY, maxX, maxY := region[0], region[1], region[2], region[3]
@@ -257,7 +257,7 @@ func matchesAt(r *rule, target *mapjson.Map, targetFirstGid, col, row int) bool 
 }
 
 // applyMatch estampa las capas de salida de m.rule sobre target, creando
-// cualquier capa destino que todavía no exista (como hace Tiled).
+// cualquier capa destino que todavia no exista (como hace Tiled).
 func applyMatch(target *mapjson.Map, targetFirstGid int, m match) {
 	for name, grid := range m.rule.output {
 		layer := findTileLayer(target, name)
@@ -297,10 +297,10 @@ func findTileLayer(m *mapjson.Map, name string) *mapjson.Layer {
 }
 
 // normalize pasa un gid (posiblemente con bits de flip, que se ignoran) al
-// espacio de "tile local más 1" de su tileset: 0 sigue siendo "vacío", y el
-// tile local N (el que tiene gid firstGid+N) pasa a valer N+1. Así un mapa
+// espacio de "tile local mas 1" de su tileset: 0 sigue siendo "vacio", y el
+// tile local N (el que tiene gid firstGid+N) pasa a valer N+1. Asi un mapa
 // de reglas y el mapa destino pueden tener firstgid distintos (cada uno usa
-// el suyo) y los valores siguen siendo comparables entre sí, siempre que
+// el suyo) y los valores siguen siendo comparables entre si, siempre que
 // ambos usen la misma imagen de tileset.
 func normalize(gid, firstGid int) int {
 	g := gid & 0x1fffffff

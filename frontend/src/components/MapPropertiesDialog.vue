@@ -15,11 +15,12 @@ import {
   beginSnapshotEdit,
   endSnapshotEdit,
 } from '../store/editor'
+import {strings} from '../strings'
 
-// Mismo patrón delegado que PropertiesPanel.vue: un foco/blur que entra o
-// sale de cualquier input de acá adentro abre/cierra una entrada de
-// historial, salvo que sea un botón (esos ya tienen su propio
-// withUndoSnapshot explícito, duplicarlo generaría una entrada de más).
+// Mismo patron delegado que PropertiesPanel.vue: un foco/blur que entra o
+// sale de cualquier input de aca adentro abre/cierra una entrada de
+// historial, salvo que sea un boton (esos ya tienen su propio
+// withUndoSnapshot explicito, duplicarlo generaria una entrada de mas).
 function onFocusIn(ev) {
   if (ev.target.tagName === 'BUTTON') return
   beginSnapshotEdit()
@@ -46,7 +47,7 @@ function onResize() {
 
 // El selector de color nativo solo entiende #RRGGBB; Tiled a veces guarda
 // #AARRGGBB (alfa primero). Se lee recortando el alfa, se escribe siempre
-// en 6 dígitos (se pierde el alfa de origen si lo había, caso raro).
+// en 6 digitos (se pierde el alfa de origen si lo habia, caso raro).
 const backgroundColor = computed({
   get: () => {
     const c = editor.mapData?.backgroundcolor
@@ -73,41 +74,41 @@ function onPropertyTypeChange(prop) {
 </script>
 
 <template>
-  <Dialog v-model:visible="visible" header="Propiedades del mapa" modal :style="{width: '28rem'}">
+  <Dialog v-model:visible="visible" :header="strings.mapPropertiesDialog.header" modal :style="{width: '28rem'}">
     <div v-if="editor.mapData" @focusin="onFocusIn" @focusout="onFocusOut">
       <div class="field">
-        <label>Orientación / tamaño de tile</label>
+        <label>{{ strings.mapPropertiesDialog.orientationLabel }}</label>
         <p class="readonly">
           {{ editor.mapData.orientation }} · {{ editor.mapData.tilewidth }}×{{ editor.mapData.tileheight }} px
-          <span class="hint">(no editable: depende del tileset elegido al crear el mapa)</span>
+          <span class="hint">{{ strings.mapPropertiesDialog.orientationHint }}</span>
         </p>
       </div>
 
       <div class="field">
-        <label>Tamaño del mapa (tiles)</label>
+        <label>{{ strings.mapPropertiesDialog.mapSizeLabel }}</label>
         <div class="row">
-          <InputNumber v-model="resizeForm.width" :min="1" placeholder="Ancho" fluid/>
-          <InputNumber v-model="resizeForm.height" :min="1" placeholder="Alto" fluid/>
-          <Button label="Redimensionar" size="small" @click="onResize"/>
+          <InputNumber v-model="resizeForm.width" :min="1" :placeholder="strings.common.width" fluid/>
+          <InputNumber v-model="resizeForm.height" :min="1" :placeholder="strings.common.height" fluid/>
+          <Button :label="strings.mapPropertiesDialog.resize" size="small" @click="onResize"/>
         </div>
-        <p class="hint">Ancla arriba a la izquierda: agrandar agrega espacio vacío abajo/derecha, achicar recorta lo que quede afuera.</p>
+        <p class="hint">{{ strings.mapPropertiesDialog.resizeHint }}</p>
       </div>
 
       <div class="field">
-        <label>Color de fondo</label>
+        <label>{{ strings.mapPropertiesDialog.backgroundColor }}</label>
         <div class="row">
           <input type="color" v-model="backgroundColor"/>
-          <Button label="Sin color" text size="small" @click="clearBackgroundColor"/>
+          <Button :label="strings.mapPropertiesDialog.noColor" text size="small" @click="clearBackgroundColor"/>
         </div>
       </div>
 
       <div class="field">
         <div class="props-header">
-          <label>Propiedades personalizadas</label>
-          <Button icon="pi pi-plus" text size="small" title="Agregar propiedad" @click="addMapProperty"/>
+          <label>{{ strings.mapPropertiesDialog.customProperties }}</label>
+          <Button icon="pi pi-plus" text size="small" :title="strings.common.addProperty" @click="addMapProperty"/>
         </div>
         <div v-for="(prop, index) in (editor.mapData.properties || [])" :key="index" class="prop-row">
-          <InputText v-model="prop.name" size="small" placeholder="nombre" class="prop-name"/>
+          <InputText v-model="prop.name" size="small" :placeholder="strings.common.namePlaceholder" class="prop-name"/>
           <Select v-model="prop.type" :options="typeOptions" size="small" class="prop-type" @change="onPropertyTypeChange(prop)"/>
           <InputText v-if="prop.type === 'string'" v-model="prop.value" size="small" class="prop-value"/>
           <InputNumber v-else-if="prop.type === 'int'" v-model="prop.value" size="small" class="prop-value" :use-grouping="false" fluid/>
@@ -116,11 +117,11 @@ function onPropertyTypeChange(prop) {
           <Checkbox v-else-if="prop.type === 'bool'" v-model="prop.value" binary class="prop-value"/>
           <Button icon="pi pi-trash" text size="small" @click="removeMapProperty(index)"/>
         </div>
-        <p v-if="!(editor.mapData.properties || []).length" class="hint">Sin propiedades</p>
+        <p v-if="!(editor.mapData.properties || []).length" class="hint">{{ strings.common.noProperties }}</p>
       </div>
     </div>
     <template #footer>
-      <Button label="Cerrar" @click="visible = false"/>
+      <Button :label="strings.mapPropertiesDialog.close" @click="visible = false"/>
     </template>
   </Dialog>
 </template>

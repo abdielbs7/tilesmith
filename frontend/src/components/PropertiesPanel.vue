@@ -15,13 +15,14 @@ import {
   beginSnapshotEdit,
   endSnapshotEdit,
 } from '../store/editor'
+import {strings} from '../strings'
 
 // Deshacer de las ediciones de valor (nombre, tipo/clase, propiedades, texto,
 // opacidad): un solo par de manejadores delegados en el contenedor en vez de
 // @focus/@blur campo por campo (focusin/focusout, a diferencia de focus/blur,
-// burbujean, así que uno solo alcanza para todos los inputs de adentro). Se
+// burbujean, asi que uno solo alcanza para todos los inputs de adentro). Se
 // excluyen los botones porque agregar/sacar una propiedad ya tiene su propio
-// withUndoSnapshot — si no, el foco+blur del botón al hacer click generaría
+// withUndoSnapshot — si no, el foco+blur del boton al hacer click generaria
 // una segunda entrada de historial duplicada para el mismo cambio.
 function onFocusIn(ev) {
   if (ev.target.tagName === 'BUTTON') return
@@ -44,10 +45,10 @@ const headerIcon = computed(() => {
   return 'pi pi-map-marker'
 })
 const headerLabel = computed(() => {
-  if (!isObject.value) return 'Capa'
-  if (owner.value?.text) return 'Objeto de texto'
-  if (owner.value?.gid) return 'Objeto-tile'
-  return 'Objeto'
+  if (!isObject.value) return strings.propertiesPanel.layer
+  if (owner.value?.text) return strings.propertiesPanel.textObject
+  if (owner.value?.gid) return strings.propertiesPanel.tileObject
+  return strings.propertiesPanel.object
 })
 
 const opacityPercent = computed({
@@ -66,7 +67,7 @@ function onTypeChange(prop) {
 
 <template>
   <div class="properties-panel" @focusin="onFocusIn" @focusout="onFocusOut">
-    <p v-if="!owner" class="empty">Sin selección</p>
+    <p v-if="!owner" class="empty">{{ strings.propertiesPanel.noSelection }}</p>
     <template v-else>
       <div class="header">
         <i :class="headerIcon"></i>
@@ -74,31 +75,31 @@ function onTypeChange(prop) {
       </div>
 
       <div v-if="isObject" class="object-fields">
-        <label>Nombre</label>
-        <InputText v-model="owner.name" size="small" placeholder="(sin nombre)"/>
-        <label>Tipo/Clase</label>
-        <InputText v-model="owner.type" size="small" placeholder="ej. SpawnPoint"/>
+        <label>{{ strings.propertiesPanel.name }}</label>
+        <InputText v-model="owner.name" size="small" :placeholder="strings.propertiesPanel.nameUnset"/>
+        <label>{{ strings.propertiesPanel.typeClass }}</label>
+        <InputText v-model="owner.type" size="small" :placeholder="strings.propertiesPanel.typeClassPlaceholder"/>
         <template v-if="owner.text">
-          <label>Texto</label>
-          <InputText v-model="owner.text.text" size="small" placeholder="Texto a mostrar"/>
-          <label>Color</label>
+          <label>{{ strings.propertiesPanel.text }}</label>
+          <InputText v-model="owner.text.text" size="small" :placeholder="strings.propertiesPanel.textPlaceholder"/>
+          <label>{{ strings.propertiesPanel.color }}</label>
           <input v-model="owner.text.color" type="color" class="color-input"/>
-          <label>Tamaño (px)</label>
+          <label>{{ strings.propertiesPanel.sizePx }}</label>
           <InputNumber v-model="owner.text.pixelsize" size="small" :min="1" fluid/>
         </template>
       </div>
       <div v-else class="opacity-field">
-        <label>Opacidad: {{ opacityPercent }}%</label>
+        <label>{{ strings.propertiesPanel.opacity(opacityPercent) }}</label>
         <Slider v-model="opacityPercent" :min="0" :max="100"/>
       </div>
 
       <div class="props-toolbar">
-        <span>Propiedades</span>
-        <Button icon="pi pi-plus" text size="small" title="Agregar propiedad" @click="addProperty"/>
+        <span>{{ strings.propertiesPanel.properties }}</span>
+        <Button icon="pi pi-plus" text size="small" :title="strings.common.addProperty" @click="addProperty"/>
       </div>
 
       <div v-for="(prop, index) in (owner.properties || [])" :key="index" class="prop-row">
-        <InputText v-model="prop.name" size="small" placeholder="nombre" class="prop-name"/>
+        <InputText v-model="prop.name" size="small" :placeholder="strings.common.namePlaceholder" class="prop-name"/>
         <Select v-model="prop.type" :options="typeOptions" size="small" class="prop-type" @change="onTypeChange(prop)"/>
         <InputText v-if="prop.type === 'string'" v-model="prop.value" size="small" class="prop-value"/>
         <InputNumber v-else-if="prop.type === 'int'" v-model="prop.value" size="small" class="prop-value" :use-grouping="false" fluid/>
@@ -107,7 +108,7 @@ function onTypeChange(prop) {
         <Checkbox v-else-if="prop.type === 'bool'" v-model="prop.value" binary class="prop-value"/>
         <Button icon="pi pi-trash" text size="small" @click="removeProperty(index)"/>
       </div>
-      <p v-if="!(owner.properties || []).length" class="empty small">Sin propiedades</p>
+      <p v-if="!(owner.properties || []).length" class="empty small">{{ strings.common.noProperties }}</p>
     </template>
   </div>
 </template>

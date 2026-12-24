@@ -26,8 +26,8 @@ body {
     user-select: none;
 }
 
-/* Los controles de texto nativos manejan su propia selección aparte de la
-   de su contenedor, pero se fuerza explícito para no depender de eso. */
+/* Los controles de texto nativos manejan su propia seleccion aparte de la
+   de su contenedor, pero se fuerza explicito para no depender de eso. */
 input, textarea {
     user-select: text;
 }

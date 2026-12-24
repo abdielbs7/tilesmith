@@ -29,15 +29,16 @@ import {
   FLIP_D,
   resolveTerrainGid,
 } from '../store/editor'
+import {strings} from '../strings'
 import MinimapOverlay from './MinimapOverlay.vue'
 
 const canvasRef = ref(null)
 const wrapRef = ref(null)
-// Imágenes de cada tileset del mapa, indexadas igual que editor.tilesets:
-// tilesetImages[i] = HTMLImageElement (modo imagen única); collectionImages[i]
-// = {[idLocalDeTile]: HTMLImageElement} (modo colección). Un mapa puede
-// combinar tilesets de los dos modos (ej. piso de imagen única + edificios
-// de colección), por eso conviven las dos estructuras.
+// Imagenes de cada tileset del mapa, indexadas igual que editor.tilesets:
+// tilesetImages[i] = HTMLImageElement (modo imagen unica); collectionImages[i]
+// = {[idLocalDeTile]: HTMLImageElement} (modo coleccion). Un mapa puede
+// combinar tilesets de los dos modos (ej. piso de imagen unica + edificios
+// de coleccion), por eso conviven las dos estructuras.
 const tilesetImages = {}
 const collectionImages = {}
 
@@ -67,11 +68,11 @@ let draggingCellRect = null // {tool: 'select'|'rectfill', startCol, startRow, c
 let offsettingLayer = false
 let offsetStart = {x: 0, y: 0, layerX: 0, layerY: 0}
 
-// Carga la o las imágenes de TODOS los tilesets del mapa (no solo el activo
+// Carga la o las imagenes de TODOS los tilesets del mapa (no solo el activo
 // para pintar: el canvas tiene que poder dibujar tiles de cualquiera de
 // ellos). Se recargan todas de cero cada vez que cambia editor.mapData (mapa
-// nuevo, abierto, o con un tileset recién agregado) — vía el watch de más
-// abajo, no deep, así que editar una celda o una animación no dispara esto.
+// nuevo, abierto, o con un tileset recien agregado) — via el watch de mas
+// abajo, no deep, asi que editar una celda o una animacion no dispara esto.
 function loadTilesetImages() {
   for (const key of Object.keys(tilesetImages)) delete tilesetImages[key]
   for (const key of Object.keys(collectionImages)) delete collectionImages[key]
@@ -110,9 +111,9 @@ function loadTilesetImages() {
   if (pending === 0) draw()
 }
 
-// --- Animación de tiles ---------------------------------------------------
+// --- Animacion de tiles ---------------------------------------------------
 // Reloj propio (no el de Vue) para no meter el tiempo en el store: solo
-// corre mientras algún tile de algún tileset tenga cuadros definidos, y se
+// corre mientras algun tile de algun tileset tenga cuadros definidos, y se
 // detiene solo apenas deja de hacer falta.
 
 let animStartTime = null
@@ -134,15 +135,15 @@ function ensureAnimationLoop() {
   }
 }
 
-// drawOriented dibuja una imagen (o una porción de ella, según qué haga
-// drawFn) centrada en (cx, cy) con tamaño final (w, h), aplicando el volteo
-// horizontal/vertical/diagonal de un gid -- misma fórmula que
-// maprenderer.cpp del Tiled real. El orden de llamadas acá abajo (scale
-// antes que rotate en el código) fue verificado a mano con un caso
+// drawOriented dibuja una imagen (o una porcion de ella, segun que haga
+// drawFn) centrada en (cx, cy) con tamano final (w, h), aplicando el volteo
+// horizontal/vertical/diagonal de un gid -- misma formula que
+// maprenderer.cpp del Tiled real. El orden de llamadas aca abajo (scale
+// antes que rotate en el codigo) fue verificado a mano con un caso
 // concreto (D=1,H=0,V=0 tiene que mandar la esquina superior-izquierda a la
-// inferior-derecha): la transformación llamada más tarde es la que el canvas
-// le aplica PRIMERO al punto dibujado, así que para lograr "rotar primero,
-// escalar después" el scale() tiene que ir antes que el rotate() en el código.
+// inferior-derecha): la transformacion llamada mas tarde es la que el canvas
+// le aplica PRIMERO al punto dibujado, asi que para lograr "rotar primero,
+// escalar despues" el scale() tiene que ir antes que el rotate() en el codigo.
 function drawOriented(ctx, drawFn, cx, cy, w, h, flipH, flipV, flipD) {
   if (!flipH && !flipV && !flipD) {
     drawFn(cx - w / 2, cy - h / 2, w, h)
@@ -173,15 +174,15 @@ function animatedLocalId(tileset, localId, elapsedMs) {
   return frames[frames.length - 1].tileid
 }
 
-// drawTileLayer ya no asume un único tileset: cada celda resuelve el suyo
-// por gid (tilesetIndexForGid), porque un mapa puede combinar más de uno
-// (ej. piso de imagen única + edificios de colección) en la misma capa.
+// drawTileLayer ya no asume un unico tileset: cada celda resuelve el suyo
+// por gid (tilesetIndexForGid), porque un mapa puede combinar mas de uno
+// (ej. piso de imagen unica + edificios de coleccion) en la misma capa.
 function drawTileLayer(ctx, layer, tw, th, elapsedMs) {
   for (let row = 0; row < layer.height; row++) {
     for (let col = 0; col < layer.width; col++) {
       const rawGid = layer.data[row * layer.width + col]
       if (rawGid === 0) continue
-      // Los 3 bits altos son la orientación (volteo H/V/diagonal); se leen
+      // Los 3 bits altos son la orientacion (volteo H/V/diagonal); se leen
       // del gid crudo ANTES de enmascarar, porque enmascarar es justamente lo
       // que los descarta.
       const flipH = (rawGid & FLIP_H) !== 0
@@ -200,8 +201,8 @@ function drawTileLayer(ctx, layer, tw, th, elapsedMs) {
         const img = collectionImages[tilesetIndex]?.[localId]
         const tile = bundle.tileset.tiles?.find((t) => t.id === localId)
         if (!img || !tile) continue
-        // Ancla abajo-a-la-izquierda de la celda, como Tiled real: así un
-        // edificio más alto que una celda se para bien plantado en el suelo
+        // Ancla abajo-a-la-izquierda de la celda, como Tiled real: asi un
+        // edificio mas alto que una celda se para bien plantado en el suelo
         // en vez de recortarse o estirarse para entrar en una sola celda.
         const dx = col * tw
         const dy = (row + 1) * th - tile.imageheight
@@ -393,9 +394,9 @@ function drawCellRectOutline(ctx, startCol, startRow, endCol, endRow, tw, th) {
 }
 
 // drawSelectionHighlight resalta cada celda seleccionada por separado (en
-// vez de un único rectángulo envolvente): la varita mágica y "seleccionar
-// igual" arman selecciones que pueden tener huecos, y un solo rectángulo
-// alrededor se vería como si todo lo de adentro estuviera seleccionado.
+// vez de un unico rectangulo envolvente): la varita magica y "seleccionar
+// igual" arman selecciones que pueden tener huecos, y un solo rectangulo
+// alrededor se veria como si todo lo de adentro estuviera seleccionado.
 function drawSelectionHighlight(ctx, cells, mapWidth, tw, th) {
   ctx.save()
   ctx.fillStyle = 'rgba(91,141,239,0.25)'
@@ -428,8 +429,8 @@ function cellIndexAt(ev) {
   return row * map.width + col
 }
 
-// Como cellIndexAt, pero en vez de rechazar una posición fuera del mapa la
-// encaja al borde más cercano: para arrastrar un rectángulo (selección o
+// Como cellIndexAt, pero en vez de rechazar una posicion fuera del mapa la
+// encaja al borde mas cercano: para arrastrar un rectangulo (seleccion o
 // relleno) que empieza o termina afuera sin que el gesto se corte.
 function clampedCellAt(ev) {
   const map = editor.mapData
@@ -470,7 +471,7 @@ function hitTestObject(layer, px, py) {
 
 function onMouseDown(ev) {
   if (ev.button === 1) {
-    // Paneo con el botón del medio, como en Tiled: no debería ni pintar ni
+    // Paneo con el boton del medio, como en Tiled: no deberia ni pintar ni
     // seleccionar nada, por eso se resuelve antes de mirar la herramienta.
     ev.preventDefault()
     panning = true
@@ -482,7 +483,7 @@ function onMouseDown(ev) {
   if (ev.button === 2) {
     // Gotero: toma el tile de abajo del cursor sin importar la herramienta
     // activa, y cambia la pestaña de la paleta al tileset dueño de ese tile
-    // si no era el activo. El menú contextual nativo ya está suprimido a
+    // si no era el activo. El menu contextual nativo ya esta suprimido a
     // nivel app.
     const layer = activeLayer()
     if (layer?.type === 'tilelayer') {
@@ -500,7 +501,7 @@ function onMouseDown(ev) {
   if (!layer) return
   // Capa bloqueada: se puede seguir viendo/paseando/usando el gotero (ya
   // resueltos arriba, ninguno muta nada), pero ninguna herramienta que
-  // modifique su contenido o su posición debería hacer nada.
+  // modifique su contenido o su posicion deberia hacer nada.
   if (layer.locked) return
 
   if (editor.layerOffsetMode) {
@@ -523,7 +524,7 @@ function onMouseDown(ev) {
     } else if (editor.objectTool === 'point') {
       addObject({x, y, point: true})
     } else if (editor.objectTool === 'text') {
-      addObject({x, y, text: {text: 'Texto', color: '#ffffff', pixelsize: 16}})
+      addObject({x, y, text: {text: strings.mapCanvas.defaultTextObject, color: '#ffffff', pixelsize: 16}})
     } else if (editor.objectTool === 'tileobject') {
       addTileObjectAt(x, y)
     } else {
@@ -564,9 +565,9 @@ function onMouseDown(ev) {
 
 // addTileObjectAt crea un objeto-tile (una imagen de tile puesta libre, no
 // atada a ninguna grilla) con el tile actualmente elegido en la paleta,
-// a su tamaño natural: el de la grilla si es de imagen única, o el propio de
-// la imagen si es de colección (ej. un edificio). (x, y) llega en coordenadas
-// de píxel del mapa; Tiled ancla un tile object abajo-izquierda, así que acá
+// a su tamano natural: el de la grilla si es de imagen unica, o el propio de
+// la imagen si es de coleccion (ej. un edificio). (x, y) llega en coordenadas
+// de pixel del mapa; Tiled ancla un tile object abajo-izquierda, asi que aca
 // se interpreta el click como esa esquina.
 function addTileObjectAt(x, y) {
   const tileset = activeTileset()?.tileset
@@ -720,31 +721,31 @@ onUnmounted(() => {
 })
 // mapData se reasigna por completo (no en el lugar) cada vez que se crea un
 // mapa, se abre uno, o se le agrega un tileset — nunca al pintar una celda
-// (eso muta layer.data en el mismo objeto) — así que, sin deep, esto recarga
-// imágenes justo cuando hace falta y no en cada trazo de pincel.
+// (eso muta layer.data en el mismo objeto) — asi que, sin deep, esto recarga
+// imagenes justo cuando hace falta y no en cada trazo de pincel.
 // flush: 'post' es necesario en los tres: la primera vez que se crea o abre
-// un mapa, el <canvas> recién se crea en ese instante (hasta entonces solo
-// existe el mensaje "Creá o abrí un mapa", por el v-if de la plantilla). Con
-// el timing por defecto ('pre') este callback correría ANTES de que Vue
-// monte ese elemento, canvasRef.value sería todavía null, y draw() no
-// dibujaría nada hasta la próxima interacción — mismo bug que en
-// TilesetPalette.vue, acá más fácil de ocultar porque un mapa recién creado
-// ya se ve "vacío" de por sí.
+// un mapa, el <canvas> recien se crea en ese instante (hasta entonces solo
+// existe el mensaje "Create or open a map to get started", por el v-if de la
+// plantilla). Con el timing por defecto ('pre') este callback correria ANTES
+// de que Vue monte ese elemento, canvasRef.value seria todavia null, y draw()
+// no dibujaria nada hasta la proxima interaccion — mismo bug que en
+// TilesetPalette.vue, aca mas facil de ocultar porque un mapa recien creado
+// ya se ve "vacio" de por si.
 watch(() => editor.mapData, loadTilesetImages, {flush: 'post'})
 watch(() => editor.tilesets, draw, {deep: true, flush: 'post'})
 watch(() => editor.mapData, draw, {deep: true, flush: 'post'})
 watch(() => editor.activeLayerIndex, draw)
 watch(() => editor.selectedObjectIndex, draw)
-// El zoom no redibuja los píxeles (es puro CSS), pero sí cambia el tamaño
-// scrolleable, así que el minimapa necesita una resincronización después de
-// que el navegador aplique el nuevo tamaño.
+// El zoom no redibuja los pixeles (es puro CSS), pero si cambia el tamano
+// scrolleable, asi que el minimapa necesita una resincronizacion despues de
+// que el navegador aplique el nuevo tamano.
 watch(() => editor.zoom, () => nextTick(syncViewport))
 </script>
 
 <template>
   <div class="canvas-viewport">
     <div class="canvas-wrap" ref="wrapRef" @wheel="onWheel" @scroll="syncViewport">
-      <p v-if="!editor.mapData" class="empty">Creá o abrí un mapa para empezar</p>
+      <p v-if="!editor.mapData" class="empty">{{ strings.mapCanvas.empty }}</p>
       <canvas
           v-else
           ref="canvasRef"

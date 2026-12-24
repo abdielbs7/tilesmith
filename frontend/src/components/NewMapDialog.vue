@@ -6,13 +6,14 @@ import SelectButton from 'primevue/selectbutton'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
 import {createNewMap} from '../store/editor'
+import {strings} from '../strings'
 
 const visible = defineModel('visible', {default: false})
 const emit = defineEmits(['created'])
 
 const modeOptions = [
-  {value: 'single', label: 'Imagen única'},
-  {value: 'collection', label: 'Colección de imágenes'},
+  {value: 'single', label: strings.common.singleImage},
+  {value: 'collection', label: strings.common.collection},
 ]
 const mode = ref('single')
 const isCollection = computed(() => mode.value === 'collection')
@@ -45,32 +46,32 @@ async function onCreate() {
 </script>
 
 <template>
-  <Dialog v-model:visible="visible" header="Nuevo mapa" modal :style="{width: '26rem'}">
+  <Dialog v-model:visible="visible" :header="strings.newMapDialog.header" modal :style="{width: '26rem'}">
     <div class="field">
-      <label>Tipo de tileset</label>
+      <label>{{ strings.common.tilesetTypeLabel }}</label>
       <SelectButton v-model="mode" :options="modeOptions" optionLabel="label" optionValue="value" :allowEmpty="false"/>
       <p v-if="isCollection" class="hint">
-        Una imagen por tile (ej. un edificio por archivo), cada una de su propio tamaño — se elige al crear.
+        {{ strings.newMapDialog.collectionHint }}
       </p>
     </div>
     <div v-if="!isCollection" class="field">
-      <label>Tamaño de tile (px)</label>
+      <label>{{ strings.common.tileSizeLabel }}</label>
       <div class="row">
-        <InputNumber v-model="form.tileWidth" :min="1" placeholder="Ancho" fluid/>
-        <InputNumber v-model="form.tileHeight" :min="1" placeholder="Alto" fluid/>
+        <InputNumber v-model="form.tileWidth" :min="1" :placeholder="strings.common.width" fluid/>
+        <InputNumber v-model="form.tileHeight" :min="1" :placeholder="strings.common.height" fluid/>
       </div>
     </div>
     <div class="field">
-      <label>Tamaño del mapa (tiles)</label>
+      <label>{{ strings.newMapDialog.mapSizeLabel }}</label>
       <div class="row">
-        <InputNumber v-model="form.mapWidth" :min="1" placeholder="Ancho" fluid/>
-        <InputNumber v-model="form.mapHeight" :min="1" placeholder="Alto" fluid/>
+        <InputNumber v-model="form.mapWidth" :min="1" :placeholder="strings.common.width" fluid/>
+        <InputNumber v-model="form.mapHeight" :min="1" :placeholder="strings.common.height" fluid/>
       </div>
     </div>
     <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
     <template #footer>
-      <Button label="Cancelar" severity="secondary" text @click="visible = false"/>
-      <Button :label="isCollection ? 'Elegir imágenes y crear' : 'Elegir imagen y crear'" icon="pi pi-image"
+      <Button :label="strings.common.cancel" severity="secondary" text @click="visible = false"/>
+      <Button :label="isCollection ? strings.newMapDialog.chooseImagesAndCreate : strings.newMapDialog.chooseImageAndCreate" icon="pi pi-image"
               :loading="creating" @click="onCreate"/>
     </template>
   </Dialog>

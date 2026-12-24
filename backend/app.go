@@ -1,8 +1,8 @@
-// Package backend tiene toda la lógica de Tilesmith que no es interfaz: el
+// Package backend tiene toda la logica de Tilesmith que no es interfaz: el
 // struct App que Wails expone al frontend, el modelo de datos (mapjson) y el
 // motor de auto-mapeo (automap). Separado de main.go porque //go:embed no
-// puede apuntar fuera de la carpeta de quien lo declara, así que main.go
-// (que embebe frontend/dist) tiene que quedarse en la raíz del proyecto,
+// puede apuntar fuera de la carpeta de quien lo declara, asi que main.go
+// (que embebe frontend/dist) tiene que quedarse en la raiz del proyecto,
 // junto a la carpeta frontend.
 package backend
 
@@ -21,7 +21,7 @@ import (
 	"tilesmith/backend/mapjson"
 )
 
-// tiledVersionTarget es la versión de Tiled cuyo formato de archivo imitamos.
+// tiledVersionTarget es la version de Tiled cuyo formato de archivo imitamos.
 const tiledVersionTarget = "1.12.2"
 
 // App struct
@@ -40,11 +40,11 @@ func (a *App) Startup(ctx context.Context) {
 	a.ctx = ctx
 }
 
-// TilesetBundle es un tileset junto con la o las imágenes que necesita para
-// pintarse, ya listas como data URL. Un tileset de imagen única llena
-// TilesetImageURL; uno de colección (una imagen por tile, como los edificios
+// TilesetBundle es un tileset junto con la o las imagenes que necesita para
+// pintarse, ya listas como data URL. Un tileset de imagen unica llena
+// TilesetImageURL; uno de coleccion (una imagen por tile, como los edificios
 // de rpg-go) llena TileImageURLs en cambio, con el id de cada tile (como
-// texto, porque así llegan las claves de un objeto en JSON) de clave.
+// texto, porque asi llegan las claves de un objeto en JSON) de clave.
 type TilesetBundle struct {
 	Tileset         mapjson.Tileset   `json:"tileset"`
 	TilesetImageURL string            `json:"tilesetImageDataUrl,omitempty"`
@@ -54,15 +54,15 @@ type TilesetBundle struct {
 // EditorState es todo lo que necesita el frontend para mostrar y seguir
 // editando un mapa: los datos del mapa y, en el mismo orden que
 // MapData.TileSets, cada uno de los tilesets que usa (un mapa puede
-// referenciar más de uno, ej. un tileset de piso y otro de edificios).
+// referenciar mas de uno, ej. un tileset de piso y otro de edificios).
 type EditorState struct {
 	MapData  mapjson.Map     `json:"mapData"`
 	Tilesets []TilesetBundle `json:"tilesets"`
 }
 
-// NewMapParams son los datos que pide el diálogo de "Nuevo mapa". Si
-// TilesetImagePaths tiene algo, se arma un tileset de colección de imágenes
-// (TileWidth/TileHeight se ignoran, no aplican); si no, uno de imagen única
+// NewMapParams son los datos que pide el dialogo de "Nuevo mapa". Si
+// TilesetImagePaths tiene algo, se arma un tileset de coleccion de imagenes
+// (TileWidth/TileHeight se ignoran, no aplican); si no, uno de imagen unica
 // a partir de TilesetImagePath como antes.
 type NewMapParams struct {
 	TilesetImagePath  string   `json:"tilesetImagePath"`
@@ -73,51 +73,51 @@ type NewMapParams struct {
 	MapHeight         int      `json:"mapHeight"`
 }
 
-// PickTilesetImage abre el diálogo nativo para elegir la imagen de un tileset.
+// PickTilesetImage abre el dialogo nativo para elegir la imagen de un tileset.
 func (a *App) PickTilesetImage() (string, error) {
 	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
-		Title: "Elegir imagen de tileset",
+		Title: "Choose tileset image",
 		Filters: []runtime.FileFilter{
-			{DisplayName: "Imágenes (*.png, *.jpg, *.jpeg)", Pattern: "*.png;*.jpg;*.jpeg"},
+			{DisplayName: "Images (*.png, *.jpg, *.jpeg)", Pattern: "*.png;*.jpg;*.jpeg"},
 		},
 	})
 }
 
-// PickTilesetImages abre el diálogo nativo para elegir varias imágenes de
-// una, para armar un tileset de colección (una imagen por tile, cada una de
-// su propio tamaño) en vez de uno de imagen única.
+// PickTilesetImages abre el dialogo nativo para elegir varias imagenes de
+// una, para armar un tileset de coleccion (una imagen por tile, cada una de
+// su propio tamano) en vez de uno de imagen unica.
 func (a *App) PickTilesetImages() ([]string, error) {
 	return runtime.OpenMultipleFilesDialog(a.ctx, runtime.OpenDialogOptions{
-		Title: "Elegir imágenes de los tiles (una por tile)",
+		Title: "Choose tile images (one per tile)",
 		Filters: []runtime.FileFilter{
-			{DisplayName: "Imágenes (*.png, *.jpg, *.jpeg)", Pattern: "*.png;*.jpg;*.jpeg"},
+			{DisplayName: "Images (*.png, *.jpg, *.jpeg)", Pattern: "*.png;*.jpg;*.jpeg"},
 		},
 	})
 }
 
-// PickMapFileToOpen abre el diálogo nativo para elegir un mapa existente.
+// PickMapFileToOpen abre el dialogo nativo para elegir un mapa existente.
 func (a *App) PickMapFileToOpen() (string, error) {
 	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
-		Title: "Abrir mapa",
+		Title: "Open map",
 		Filters: []runtime.FileFilter{
-			{DisplayName: "Mapas de Tilesmith/Tiled (*.json)", Pattern: "*.json"},
+			{DisplayName: "Tilesmith/Tiled maps (*.json)", Pattern: "*.json"},
 		},
 	})
 }
 
-// PickMapSaveLocation abre el diálogo nativo para elegir dónde guardar el mapa.
+// PickMapSaveLocation abre el dialogo nativo para elegir donde guardar el mapa.
 func (a *App) PickMapSaveLocation(defaultFileName string) (string, error) {
 	return runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		Title:           "Guardar mapa",
+		Title:           "Save map",
 		DefaultFilename: defaultFileName,
 		Filters: []runtime.FileFilter{
-			{DisplayName: "Mapa JSON (*.json)", Pattern: "*.json"},
+			{DisplayName: "Map JSON (*.json)", Pattern: "*.json"},
 		},
 	})
 }
 
-// buildSingleImageTilesetBundle arma un tileset de imagen única (una grilla
-// recortada de un solo archivo) a partir de la imagen y el tamaño de tile
+// buildSingleImageTilesetBundle arma un tileset de imagen unica (una grilla
+// recortada de un solo archivo) a partir de la imagen y el tamano de tile
 // elegidos. Lo usan tanto NewMap como AddTileset.
 func buildSingleImageTilesetBundle(imagePath string, tileWidth, tileHeight int) (TilesetBundle, error) {
 	imgWidth, imgHeight, err := imageDimensions(imagePath)
@@ -128,7 +128,7 @@ func buildSingleImageTilesetBundle(imagePath string, tileWidth, tileHeight int) 
 	columns := imgWidth / tileWidth
 	rows := imgHeight / tileHeight
 	if columns < 1 || rows < 1 {
-		return TilesetBundle{}, fmt.Errorf("el tile (%dx%d) no entra en la imagen (%dx%d)", tileWidth, tileHeight, imgWidth, imgHeight)
+		return TilesetBundle{}, fmt.Errorf("tile (%dx%d) doesn't fit in the image (%dx%d)", tileWidth, tileHeight, imgWidth, imgHeight)
 	}
 
 	tilesetName := strings.TrimSuffix(filepath.Base(imagePath), filepath.Ext(imagePath))
@@ -155,10 +155,10 @@ func buildSingleImageTilesetBundle(imagePath string, tileWidth, tileHeight int) 
 	return TilesetBundle{Tileset: tileset, TilesetImageURL: imageURL}, nil
 }
 
-// buildCollectionTilesetBundle arma un tileset de colección de imágenes:
-// cada imagen elegida es un tile propio, con su propio tamaño (no hace falta
-// que entren en una grilla ni que midan lo mismo entre sí, a diferencia del
-// modo de imagen única) — así son tilesets como buildings.json en rpg-go, un
+// buildCollectionTilesetBundle arma un tileset de coleccion de imagenes:
+// cada imagen elegida es un tile propio, con su propio tamano (no hace falta
+// que entren en una grilla ni que midan lo mismo entre si, a diferencia del
+// modo de imagen unica) — asi son tilesets como buildings.json en rpg-go, un
 // edificio por imagen. Lo usan tanto NewMap como AddTileset.
 func buildCollectionTilesetBundle(imagePaths []string) (TilesetBundle, error) {
 	tiles := make([]mapjson.Tile, len(imagePaths))
@@ -189,11 +189,11 @@ func buildCollectionTilesetBundle(imagePaths []string) (TilesetBundle, error) {
 		Name:         tilesetName,
 		TileCount:    len(tiles),
 		TiledVersion: tiledVersionTarget,
-		// tilewidth/tileheight son nominales en un tileset de colección (cada
-		// tile se dibuja con su propio tamaño): se usa el máximo entre todas
-		// las imágenes elegidas como referencia (Tiled real usa 1x1 ahí, pero
-		// no cambia el resultado: ningún lado del código mira este campo para
-		// dibujar un tile de colección, solo el de cada tile).
+		// tilewidth/tileheight son nominales en un tileset de coleccion (cada
+		// tile se dibuja con su propio tamano): se usa el maximo entre todas
+		// las imagenes elegidas como referencia (Tiled real usa 1x1 ahi, pero
+		// no cambia el resultado: ningun lado del codigo mira este campo para
+		// dibujar un tile de coleccion, solo el de cada tile).
 		TileWidth:  maxWidth,
 		TileHeight: maxHeight,
 		Tiles:      tiles,
@@ -204,9 +204,9 @@ func buildCollectionTilesetBundle(imagePaths []string) (TilesetBundle, error) {
 	return TilesetBundle{Tileset: tileset, TileImageURLs: tileImageURLs}, nil
 }
 
-// NewMap arma un mapa nuevo, vacío, de una sola capa, con un único tileset a
+// NewMap arma un mapa nuevo, vacio, de una sola capa, con un unico tileset a
 // partir de una imagen ya elegida por el usuario (o de varias, para uno de
-// colección). Para sumarle más tilesets después a este mismo mapa, ver
+// coleccion). Para sumarle mas tilesets despues a este mismo mapa, ver
 // AddTileset.
 func (a *App) NewMap(params NewMapParams) (*EditorState, error) {
 	var bundle TilesetBundle
@@ -220,9 +220,9 @@ func (a *App) NewMap(params NewMapParams) (*EditorState, error) {
 		return nil, err
 	}
 
-	// El tamaño de tile del mapa en sí lo marca su primer tileset; si es de
-	// colección, no hay un tamaño "real" uniforme, así que se usa el nominal
-	// (el máximo de sus imágenes) que ya calculó buildCollectionTilesetBundle.
+	// El tamano de tile del mapa en si lo marca su primer tileset; si es de
+	// coleccion, no hay un tamano "real" uniforme, asi que se usa el nominal
+	// (el maximo de sus imagenes) que ya calculo buildCollectionTilesetBundle.
 	tileWidth, tileHeight := bundle.Tileset.TileWidth, bundle.Tileset.TileHeight
 
 	emptyData := make([]int, params.MapWidth*params.MapHeight)
@@ -260,10 +260,10 @@ func (a *App) NewMap(params NewMapParams) (*EditorState, error) {
 	return &EditorState{MapData: mapData, Tilesets: []TilesetBundle{bundle}}, nil
 }
 
-// AddTilesetParams son los datos para sumarle un tileset más a un mapa que
+// AddTilesetParams son los datos para sumarle un tileset mas a un mapa que
 // ya existe (ej. agregar el tileset de edificios a un mapa que ya tiene uno
 // de piso). NextFirstGid lo calcula el frontend, que ya tiene el tilecount
-// de todos los tilesets cargados — acá solo hace falta usarlo.
+// de todos los tilesets cargados — aca solo hace falta usarlo.
 type AddTilesetParams struct {
 	MapData           mapjson.Map `json:"mapData"`
 	NextFirstGid      int         `json:"nextFirstGid"`
@@ -274,14 +274,14 @@ type AddTilesetParams struct {
 }
 
 // AddTilesetResult es el mapa con la referencia al tileset nuevo ya sumada,
-// más el tileset en sí (no hace falta reenviar los que ya estaban: el
+// mas el tileset en si (no hace falta reenviar los que ya estaban: el
 // frontend ya los tiene).
 type AddTilesetResult struct {
 	MapData      mapjson.Map   `json:"mapData"`
 	AddedTileset TilesetBundle `json:"addedTileset"`
 }
 
-// AddTileset suma un tileset (de imagen única o de colección) a un mapa que
+// AddTileset suma un tileset (de imagen unica o de coleccion) a un mapa que
 // ya existe, sin tocar sus capas ni el resto de sus tilesets.
 func (a *App) AddTileset(params AddTilesetParams) (*AddTilesetResult, error) {
 	var bundle TilesetBundle
@@ -315,10 +315,10 @@ func loadMapAndTilesets(mapPath string) (mapjson.Map, []mapjson.Tileset, error) 
 	}
 	var mapData mapjson.Map
 	if err := json.Unmarshal(mapBytes, &mapData); err != nil {
-		return mapjson.Map{}, nil, fmt.Errorf("el mapa no tiene el formato esperado: %w", err)
+		return mapjson.Map{}, nil, fmt.Errorf("map doesn't have the expected format: %w", err)
 	}
 	if len(mapData.TileSets) == 0 {
-		return mapjson.Map{}, nil, fmt.Errorf("el mapa no referencia ningún tileset")
+		return mapjson.Map{}, nil, fmt.Errorf("map doesn't reference any tileset")
 	}
 
 	tilesets := make([]mapjson.Tileset, len(mapData.TileSets))
@@ -326,11 +326,11 @@ func loadMapAndTilesets(mapPath string) (mapjson.Map, []mapjson.Tileset, error) 
 		tilesetPath := filepath.Join(filepath.Dir(mapPath), ref.Source)
 		tilesetBytes, err := os.ReadFile(tilesetPath)
 		if err != nil {
-			return mapjson.Map{}, nil, fmt.Errorf("no se pudo leer el tileset %q: %w", tilesetPath, err)
+			return mapjson.Map{}, nil, fmt.Errorf("couldn't read tileset %q: %w", tilesetPath, err)
 		}
 		var tileset mapjson.Tileset
 		if err := json.Unmarshal(tilesetBytes, &tileset); err != nil {
-			return mapjson.Map{}, nil, fmt.Errorf("el tileset no tiene el formato esperado: %w", err)
+			return mapjson.Map{}, nil, fmt.Errorf("tileset doesn't have the expected format: %w", err)
 		}
 		tilesets[i] = tileset
 	}
@@ -338,8 +338,8 @@ func loadMapAndTilesets(mapPath string) (mapjson.Map, []mapjson.Tileset, error) 
 }
 
 // OpenMap lee un mapa existente, todos sus tilesets externos, y la o las
-// imágenes de cada uno, todo a partir de la ruta del archivo de mapa. Cada
-// tileset puede ser de imagen única o de colección por separado (ej. un
+// imagenes de cada uno, todo a partir de la ruta del archivo de mapa. Cada
+// tileset puede ser de imagen unica o de coleccion por separado (ej. un
 // mapa con un tileset de piso y otro de edificios); ver TilesetBundle.
 func (a *App) OpenMap(mapPath string) (*EditorState, error) {
 	mapData, tilesets, err := loadMapAndTilesets(mapPath)
@@ -349,7 +349,7 @@ func (a *App) OpenMap(mapPath string) (*EditorState, error) {
 
 	bundles := make([]TilesetBundle, len(tilesets))
 	for i, tileset := range tilesets {
-		// Las imágenes del tileset son relativas a la carpeta del archivo de tileset.
+		// Las imagenes del tileset son relativas a la carpeta del archivo de tileset.
 		tilesetPath := filepath.Join(filepath.Dir(mapPath), mapData.TileSets[i].Source)
 		tilesetDir := filepath.Dir(tilesetPath)
 
@@ -357,7 +357,7 @@ func (a *App) OpenMap(mapPath string) (*EditorState, error) {
 			imagePath := filepath.Join(tilesetDir, tileset.Image)
 			imageURL, err := imageAsDataURL(imagePath)
 			if err != nil {
-				return nil, fmt.Errorf("no se pudo leer la imagen %q: %w", imagePath, err)
+				return nil, fmt.Errorf("couldn't read image %q: %w", imagePath, err)
 			}
 			bundles[i] = TilesetBundle{Tileset: tileset, TilesetImageURL: imageURL}
 			continue
@@ -368,7 +368,7 @@ func (a *App) OpenMap(mapPath string) (*EditorState, error) {
 			imagePath := filepath.Join(tilesetDir, tile.Image)
 			url, err := imageAsDataURL(imagePath)
 			if err != nil {
-				return nil, fmt.Errorf("no se pudo leer la imagen %q: %w", imagePath, err)
+				return nil, fmt.Errorf("couldn't read image %q: %w", imagePath, err)
 			}
 			tileImageURLs[strconv.Itoa(tile.Id)] = url
 		}
@@ -378,14 +378,14 @@ func (a *App) OpenMap(mapPath string) (*EditorState, error) {
 	return &EditorState{MapData: mapData, Tilesets: bundles}, nil
 }
 
-// SaveMap escribe el mapa y todos sus tilesets (con sus imágenes), en la
+// SaveMap escribe el mapa y todos sus tilesets (con sus imagenes), en la
 // carpeta del archivo de mapa elegido.
 func (a *App) SaveMap(mapPath string, state EditorState) error {
 	if len(state.MapData.TileSets) == 0 {
-		return fmt.Errorf("el mapa no referencia ningún tileset")
+		return fmt.Errorf("map doesn't reference any tileset")
 	}
 	if len(state.Tilesets) != len(state.MapData.TileSets) {
-		return fmt.Errorf("el mapa referencia %d tileset(s) pero llegaron %d", len(state.MapData.TileSets), len(state.Tilesets))
+		return fmt.Errorf("map references %d tileset(s) but %d arrived", len(state.MapData.TileSets), len(state.Tilesets))
 	}
 
 	mapBytes, err := json.MarshalIndent(state.MapData, "", "  ")
@@ -412,7 +412,7 @@ func (a *App) SaveMap(mapPath string, state EditorState) error {
 			if bundle.TilesetImageURL != "" {
 				imagePath := filepath.Join(tilesetDir, bundle.Tileset.Image)
 				if err := writeDataURL(bundle.TilesetImageURL, imagePath); err != nil {
-					return fmt.Errorf("no se pudo guardar la imagen del tileset %q: %w", bundle.Tileset.Name, err)
+					return fmt.Errorf("couldn't save tileset image %q: %w", bundle.Tileset.Name, err)
 				}
 			}
 			continue
@@ -425,54 +425,54 @@ func (a *App) SaveMap(mapPath string, state EditorState) error {
 			}
 			imagePath := filepath.Join(tilesetDir, tile.Image)
 			if err := writeDataURL(url, imagePath); err != nil {
-				return fmt.Errorf("no se pudo guardar la imagen del tile %q: %w", tile.Image, err)
+				return fmt.Errorf("couldn't save tile image %q: %w", tile.Image, err)
 			}
 		}
 	}
 	return nil
 }
 
-// PickAutoMapRuleFile abre el diálogo nativo para elegir un mapa de reglas
-// de auto-mapeo. Un mapa de reglas es un mapa de Tilesmith/Tiled común, con
+// PickAutoMapRuleFile abre el dialogo nativo para elegir un mapa de reglas
+// de auto-mapeo. Un mapa de reglas es un mapa de Tilesmith/Tiled comun, con
 // capas de tiles nombradas "input_<capa>"/"inputnot_<capa>"/"output_<capa>";
-// ver automap/automap.go para el detalle del formato y sus límites.
+// ver automap/automap.go para el detalle del formato y sus limites.
 func (a *App) PickAutoMapRuleFile() (string, error) {
 	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
-		Title: "Elegir mapa de reglas de auto-mapeo",
+		Title: "Choose automapping rule map",
 		Filters: []runtime.FileFilter{
-			{DisplayName: "Mapas de Tilesmith/Tiled (*.json)", Pattern: "*.json"},
+			{DisplayName: "Tilesmith/Tiled maps (*.json)", Pattern: "*.json"},
 		},
 	})
 }
 
 // ApplyAutoMapParams son los datos para correr un mapa de reglas de
-// auto-mapeo sobre el mapa que se está editando.
+// auto-mapeo sobre el mapa que se esta editando.
 type ApplyAutoMapParams struct {
 	MapData     mapjson.Map       `json:"mapData"`
 	Tilesets    []mapjson.Tileset `json:"tilesets"`
 	RuleMapPath string            `json:"ruleMapPath"`
 }
 
-// AutoMapResult es el mapa resultante de aplicar un mapa de reglas, más
-// cuántas veces matcheó alguna regla (0 = no cambió nada).
+// AutoMapResult es el mapa resultante de aplicar un mapa de reglas, mas
+// cuantas veces matcheo alguna regla (0 = no cambio nada).
 type AutoMapResult struct {
 	MapData      mapjson.Map `json:"mapData"`
 	RulesApplied int         `json:"rulesApplied"`
 }
 
 // ApplyAutoMap lee un mapa de reglas de disco y lo aplica sobre el mapa que
-// se está editando. El mapa de reglas tiene que usar el mismo archivo de
-// imagen y tamaño de tile que ALGUNO de los tilesets del mapa actual (con
-// varios tilesets por mapa, ya no alcanza con mirar siempre el primero): así
+// se esta editando. El mapa de reglas tiene que usar el mismo archivo de
+// imagen y tamano de tile que ALGUNO de los tilesets del mapa actual (con
+// varios tilesets por mapa, ya no alcanza con mirar siempre el primero): asi
 // los gid de uno tienen sentido en el otro.
 func (a *App) ApplyAutoMap(params ApplyAutoMapParams) (*AutoMapResult, error) {
 	if len(params.MapData.TileSets) == 0 {
-		return nil, fmt.Errorf("el mapa no referencia ningún tileset")
+		return nil, fmt.Errorf("map doesn't reference any tileset")
 	}
 
 	ruleMap, ruleTilesets, err := loadMapAndTilesets(params.RuleMapPath)
 	if err != nil {
-		return nil, fmt.Errorf("no se pudo leer el mapa de reglas: %w", err)
+		return nil, fmt.Errorf("couldn't read rule map: %w", err)
 	}
 	ruleTileset := ruleTilesets[0]
 
@@ -484,7 +484,7 @@ func (a *App) ApplyAutoMap(params ApplyAutoMapParams) (*AutoMapResult, error) {
 		}
 	}
 	if matchIndex == -1 {
-		return nil, fmt.Errorf("ningún tileset del mapa coincide con el del mapa de reglas (tiene que ser la misma imagen)")
+		return nil, fmt.Errorf("no tileset in the map matches the rule map's (it has to be the same image)")
 	}
 
 	target := params.MapData

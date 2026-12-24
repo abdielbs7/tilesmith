@@ -16,6 +16,7 @@ import PropertiesPanel from './components/PropertiesPanel.vue'
 import NewMapDialog from './components/NewMapDialog.vue'
 import MapPropertiesDialog from './components/MapPropertiesDialog.vue'
 import DocumentTabs from './components/DocumentTabs.vue'
+import {strings} from './strings'
 import {
   editor,
   activeLayer,
@@ -50,37 +51,37 @@ const showNewMapDialog = ref(false)
 const showMapPropertiesDialog = ref(false)
 
 const tileToolOptions = [
-  {value: 'stamp', icon: 'pi pi-pencil', title: 'Pincel'},
-  {value: 'eraser', icon: 'pi pi-eraser', title: 'Borrador'},
-  {value: 'bucket', icon: 'pi pi-palette', title: 'Balde de relleno'},
-  {value: 'rectfill', icon: 'pi pi-stop', title: 'Relleno rectangular (arrastrar)'},
-  {value: 'select', icon: 'pi pi-expand', title: 'Seleccionar (arrastrar) / click para pegar (Ctrl+C, Ctrl+V)'},
-  {value: 'magicwand', icon: 'pi pi-bullseye', title: 'Varita mágica: selecciona los tiles iguales conectados'},
-  {value: 'selectsame', icon: 'pi pi-filter', title: 'Seleccionar todos los tiles iguales del mapa'},
-  {value: 'terrain', icon: 'pi pi-th-large', title: 'Pintar terreno (Terrain Set del tileset activo)'},
+  {value: 'stamp', icon: 'pi pi-pencil', title: strings.app.tools.stamp},
+  {value: 'eraser', icon: 'pi pi-eraser', title: strings.app.tools.eraser},
+  {value: 'bucket', icon: 'pi pi-palette', title: strings.app.tools.bucket},
+  {value: 'rectfill', icon: 'pi pi-stop', title: strings.app.tools.rectfill},
+  {value: 'select', icon: 'pi pi-expand', title: strings.app.tools.select},
+  {value: 'magicwand', icon: 'pi pi-bullseye', title: strings.app.tools.magicwand},
+  {value: 'selectsame', icon: 'pi pi-filter', title: strings.app.tools.selectsame},
+  {value: 'terrain', icon: 'pi pi-th-large', title: strings.app.tools.terrain},
 ]
 const objectToolOptions = [
-  {value: 'select', icon: 'pi pi-arrows-alt', title: 'Seleccionar / mover'},
-  {value: 'rect', icon: 'pi pi-stop', title: 'Rectángulo'},
-  {value: 'ellipse', icon: 'pi pi-circle', title: 'Elipse'},
-  {value: 'point', icon: 'pi pi-map-marker', title: 'Punto'},
-  {value: 'text', icon: 'pi pi-align-left', title: 'Texto'},
-  {value: 'tileobject', icon: 'pi pi-images', title: 'Objeto-tile: pone el tile elegido en la paleta como un objeto libre'},
+  {value: 'select', icon: 'pi pi-arrows-alt', title: strings.app.objectTools.select},
+  {value: 'rect', icon: 'pi pi-stop', title: strings.app.objectTools.rect},
+  {value: 'ellipse', icon: 'pi pi-circle', title: strings.app.objectTools.ellipse},
+  {value: 'point', icon: 'pi pi-map-marker', title: strings.app.objectTools.point},
+  {value: 'text', icon: 'pi pi-align-left', title: strings.app.objectTools.text},
+  {value: 'tileobject', icon: 'pi pi-images', title: strings.app.objectTools.tileobject},
 ]
 
 const isObjectLayerActive = computed(() => activeLayer()?.type === 'objectgroup')
-// La herramienta de terreno solo aparece si el tileset activo ya tiene algún
-// Terrain Set definido -- mostrarla sin ninguno sería una herramienta que
-// nunca puede hacer nada todavía.
+// La herramienta de terreno solo aparece si el tileset activo ya tiene algun
+// Terrain Set definido -- mostrarla sin ninguno seria una herramienta que
+// nunca puede hacer nada todavia.
 const toolOptions = computed(() => {
   if (isObjectLayerActive.value) return objectToolOptions
   const hasWangSets = activeTileset()?.tileset?.wangsets?.length > 0
   return hasWangSets ? tileToolOptions : tileToolOptions.filter((o) => o.value !== 'terrain')
 })
-// La orientación (voltear/rotar) solo tiene sentido con una herramienta que
+// La orientacion (voltear/rotar) solo tiene sentido con una herramienta que
 // de verdad estampe el tile elegido en la paleta: pincel/balde/relleno en
 // capas de tiles, u "objeto-tile" en capas de objetos -- el resto (borrador,
-// selección, varita, mover/dibujar formas) la ignora por completo.
+// seleccion, varita, mover/dibujar formas) la ignora por completo.
 const showOrientationTools = computed(() => {
   if (!editor.mapData) return false
   if (isObjectLayerActive.value) return editor.objectTool === 'tileobject'
@@ -95,13 +96,13 @@ const activeTool = computed({
 })
 
 function notifyError(e) {
-  toast.add({severity: 'error', summary: 'Error', detail: String(e), life: 6000})
+  toast.add({severity: 'error', summary: strings.app.error, detail: String(e), life: 6000})
 }
 
 async function onOpen() {
   try {
     const opened = await openMapFromDisk()
-    if (opened) toast.add({severity: 'success', summary: 'Mapa abierto', life: 2000})
+    if (opened) toast.add({severity: 'success', summary: strings.app.mapOpened, life: 2000})
   } catch (e) {
     notifyError(e)
   }
@@ -110,7 +111,7 @@ async function onOpen() {
 async function onSave() {
   try {
     const saved = await saveMapToDisk()
-    if (saved) toast.add({severity: 'success', summary: 'Mapa guardado', life: 2000})
+    if (saved) toast.add({severity: 'success', summary: strings.app.mapSaved, life: 2000})
     return saved
   } catch (e) {
     notifyError(e)
@@ -122,22 +123,22 @@ async function onSaveAll() {
   try {
     const {saved, skipped} = await saveAllDocuments()
     const parts = []
-    if (saved) parts.push(`${saved} guardado(s)`)
-    if (skipped) parts.push(`${skipped} nunca guardado(s) (guardalos a mano una vez)`)
+    if (saved) parts.push(strings.app.saveAllSummary(saved))
+    if (skipped) parts.push(strings.app.saveAllSkipped(skipped))
     if (parts.length) {
-      toast.add({severity: saved ? 'success' : 'warn', summary: 'Guardar todo', detail: parts.join(', '), life: 4000})
+      toast.add({severity: saved ? 'success' : 'warn', summary: strings.app.saveAll, detail: parts.join(', '), life: 4000})
     }
   } catch (e) {
     notifyError(e)
   }
 }
 
-// requestCloseDocument es lo único que de verdad cierra una pestaña: lo usan
-// tanto el botón "×" de DocumentTabs.vue como Ctrl+W. Si el documento no
-// tiene cambios sin guardar, cierra directo; si tiene, pide confirmación de
-// 3 vías -- Guardar/Descartar en los botones del diálogo, Cancelar es
-// cerrar el diálogo sin elegir (la X de la esquina o Escape), que no dispara
-// ni accept ni reject, así que no hace falta manejarlo a mano.
+// requestCloseDocument es lo unico que de verdad cierra una pestaña: lo usan
+// tanto el boton "×" de DocumentTabs.vue como Ctrl+W. Si el documento no
+// tiene cambios sin guardar, cierra directo; si tiene, pide confirmacion de
+// 3 vias -- Guardar/Descartar en los botones del dialogo, Cancelar es
+// cerrar el dialogo sin elegir (la X de la esquina o Escape), que no dispara
+// ni accept ni reject, asi que no hace falta manejarlo a mano.
 function requestCloseDocument(index) {
   const doc = listDocuments().find((d) => d.index === index)
   if (!doc) return
@@ -145,12 +146,12 @@ function requestCloseDocument(index) {
     closeDocument(index)
     return
   }
-  const name = doc.path ? doc.path.split('/').pop() : 'Mapa sin título'
+  const name = doc.path ? doc.path.split('/').pop() : strings.app.untitledMap
   confirm.require({
-    header: 'Cambios sin guardar',
-    message: `"${name}" tiene cambios sin guardar. ¿Qué querés hacer?`,
-    acceptLabel: 'Guardar',
-    rejectLabel: 'Descartar',
+    header: strings.app.unsavedChangesHeader,
+    message: strings.app.unsavedChangesMessage(name),
+    acceptLabel: strings.app.saveLabel,
+    rejectLabel: strings.app.discardLabel,
     accept: async () => {
       switchToDocument(index)
       const saved = await onSave()
@@ -165,9 +166,9 @@ async function onAutoMap() {
     const rulesApplied = await applyAutoMap()
     if (rulesApplied === null) return
     if (rulesApplied === 0) {
-      toast.add({severity: 'warn', summary: 'Auto-mapeo', detail: 'Ninguna regla matcheó en el mapa', life: 4000})
+      toast.add({severity: 'warn', summary: strings.app.autoMapHeader, detail: strings.app.autoMapNoRules, life: 4000})
     } else {
-      toast.add({severity: 'success', summary: 'Auto-mapeo', detail: `${rulesApplied} regla(s) aplicadas`, life: 3000})
+      toast.add({severity: 'success', summary: strings.app.autoMapHeader, detail: strings.app.autoMapApplied(rulesApplied), life: 3000})
     }
   } catch (e) {
     notifyError(e)
@@ -228,15 +229,15 @@ function onKeydown(ev) {
 }
 
 // Frena el zoom nativo de la ventana (Ctrl+rueda) en toda la app, no solo
-// donde ya hay zoom propio: ese zoom de página escala la imagen ya
+// donde ya hay zoom propio: ese zoom de pagina escala la imagen ya
 // renderizada (se ve borroso, como ampliar una foto) en vez de redibujar el
-// pixel art más grande, que es justo lo que se quiere evitar.
+// pixel art mas grande, que es justo lo que se quiere evitar.
 function preventNativeZoom(ev) {
   if (ev.ctrlKey) ev.preventDefault()
 }
 
-// El menú contextual del navegador (Recargar/Inspeccionar) no sirve de nada
-// acá; el click derecho se usa en el canvas como gotero (ver MapCanvas.vue).
+// El menu contextual del navegador (Recargar/Inspeccionar) no sirve de nada
+// aca; el click derecho se usa en el canvas como gotero (ver MapCanvas.vue).
 function preventNativeContextMenu(ev) {
   ev.preventDefault()
 }
@@ -273,32 +274,32 @@ onUnmounted(() => {
           </template>
         </SelectButton>
         <span v-if="showOrientationTools" class="flip-group">
-          <Button text size="small" :class="{active: editor.paintFlipH}" title="Voltear horizontal" @click="toggleFlipH">↔</Button>
-          <Button text size="small" :class="{active: editor.paintFlipV}" title="Voltear vertical" @click="toggleFlipV">↕</Button>
-          <Button text size="small" title="Rotar 90° antihorario" @click="rotatePaintCCW">↺</Button>
-          <Button text size="small" title="Rotar 90° horario" @click="rotatePaintCW">↻</Button>
+          <Button text size="small" :class="{active: editor.paintFlipH}" :title="strings.app.flipH" @click="toggleFlipH">↔</Button>
+          <Button text size="small" :class="{active: editor.paintFlipV}" :title="strings.app.flipV" @click="toggleFlipV">↕</Button>
+          <Button text size="small" :title="strings.app.rotateCCW" @click="rotatePaintCCW">↺</Button>
+          <Button text size="small" :title="strings.app.rotateCW" @click="rotatePaintCW">↻</Button>
         </span>
-        <Button icon="pi pi-undo" text :disabled="!canUndo()" title="Deshacer (Ctrl+Z)" @click="undo"/>
-        <Button icon="pi pi-replay" text :disabled="!canRedo()" title="Rehacer (Ctrl+Shift+Z)" @click="redo"/>
+        <Button icon="pi pi-undo" text :disabled="!canUndo()" :title="strings.app.undo" @click="undo"/>
+        <Button icon="pi pi-replay" text :disabled="!canRedo()" :title="strings.app.redo" @click="redo"/>
         <Button icon="pi pi-directions" :text="!editor.layerOffsetMode" :disabled="!editor.mapData"
-                title="Desplazar la capa activa (arrastrar en el mapa)" @click="toggleLayerOffsetMode"/>
+                :title="strings.app.layerOffset" @click="toggleLayerOffsetMode"/>
         <span class="zoom-group">
-          <Button icon="pi pi-search-minus" text :disabled="!editor.mapData" title="Alejar (Ctrl+-)" @click="zoomOut"/>
-          <Button text size="small" :disabled="!editor.mapData" title="Restablecer zoom (Ctrl+0)" @click="resetZoom">
+          <Button icon="pi pi-search-minus" text :disabled="!editor.mapData" :title="strings.app.zoomOut" @click="zoomOut"/>
+          <Button text size="small" :disabled="!editor.mapData" :title="strings.app.zoomReset" @click="resetZoom">
             {{ Math.round(editor.zoom * 100) }}%
           </Button>
-          <Button icon="pi pi-search-plus" text :disabled="!editor.mapData" title="Acercar (Ctrl++, o Ctrl+rueda)" @click="zoomIn"/>
+          <Button icon="pi pi-search-plus" text :disabled="!editor.mapData" :title="strings.app.zoomIn" @click="zoomIn"/>
         </span>
       </template>
       <template #end>
-        <Button label="Auto-mapear" icon="pi pi-sparkles" text :disabled="!editor.mapData"
-                title="Aplicar un mapa de reglas de auto-mapeo sobre este mapa" @click="onAutoMap"/>
-        <Button icon="pi pi-map" text :disabled="!editor.mapData" title="Propiedades del mapa"
+        <Button :label="strings.app.autoMap" icon="pi pi-sparkles" text :disabled="!editor.mapData"
+                :title="strings.app.autoMapTitle" @click="onAutoMap"/>
+        <Button icon="pi pi-map" text :disabled="!editor.mapData" :title="strings.app.mapProperties"
                 @click="showMapPropertiesDialog = true"/>
-        <Button label="Nuevo mapa" icon="pi pi-plus" text @click="showNewMapDialog = true"/>
-        <Button label="Abrir" icon="pi pi-folder-open" text @click="onOpen"/>
-        <Button label="Guardar" icon="pi pi-save" text :disabled="!editor.mapData" @click="onSave"/>
-        <Button label="Guardar todo" icon="pi pi-save" text :disabled="editor.documents.length < 2" @click="onSaveAll"/>
+        <Button :label="strings.app.newMap" icon="pi pi-plus" text @click="showNewMapDialog = true"/>
+        <Button :label="strings.app.open" icon="pi pi-folder-open" text @click="onOpen"/>
+        <Button :label="strings.app.save" icon="pi pi-save" text :disabled="!editor.mapData" @click="onSave"/>
+        <Button :label="strings.app.saveAll" icon="pi pi-save" text :disabled="editor.documents.length < 2" @click="onSaveAll"/>
       </template>
     </Toolbar>
 

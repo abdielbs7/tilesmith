@@ -1,29 +1,29 @@
 # Tilesmith
 
-Editor de mapas de tiles multiplataforma, escrito en Go. Backend/shell con [Wails](https://wails.io/), interfaz en Vue 3 + PrimeVue.
+Cross-platform tile map editor, written in Go. Backend/shell with [Wails](https://wails.io/), interface in Vue 3 + PrimeVue.
 
-## Qué es esto
+## What this is
 
-Tilesmith es una reimplementación independiente, desde cero, de un editor de mapas de tiles al estilo [Tiled](https://www.mapeditor.org/). No es un port línea por línea del código fuente de Tiled (que es C++/Qt, con una arquitectura de UI muy distinta a Wails+Vue) — eso no sería ni viable ni razonable como punto de partida.
+Tilesmith is an independent, from-scratch reimplementation of a [Tiled](https://www.mapeditor.org/)-style tile map editor. It is not a line-by-line port of Tiled's source code (which is C++/Qt, with a UI architecture very different from Wails+Vue) — that wouldn't be a viable or reasonable starting point.
 
-Lo que sí tomamos de Tiled como referencia:
+What we do take from Tiled as a reference:
 
-- **El formato de archivo** (mapas y tilesets en JSON: `tiledversion`, `firstgid`, `compressionlevel`, `nextlayerid`, `nextobjectid`, `renderorder`, etc.) como objetivo de compatibilidad, para poder abrir/guardar mapas intercambiables con Tiled.
-- **El set de funcionalidades** de la versión estable actual, **Tiled 1.12.2** (27 de mayo de 2026, rama 1.12 iniciada en marzo de 2026 con soporte de orientación de mapa "Oblique"), como referencia de alcance — no como código a traducir.
+- **The file format** (maps and tilesets in JSON: `tiledversion`, `firstgid`, `compressionlevel`, `nextlayerid`, `nextobjectid`, `renderorder`, etc.) as a compatibility target, so maps can be opened/saved interchangeably with Tiled.
+- **The feature set** of the current stable release, **Tiled 1.12.2** (May 27, 2026, 1.12 branch started in March 2026 with "Oblique" map orientation support), as a scope reference — not as code to translate.
 
-Esto ya está parcialmente probado: el proyecto hermano [`rpg-go`](../rpg-go) consume este mismo formato JSON de Tiled en su paquete `mapjson`, así que el objetivo de compatibilidad no parte de cero.
+This is already partially proven out: the sibling project [`rpg-go`](../rpg-go) consumes this same Tiled JSON format in its `mapjson` package, so the compatibility target doesn't start from zero.
 
 ## Stack
 
-- **Backend / shell de escritorio**: Go + [Wails](https://wails.io/) (sin Electron, sin Dart/Flutter)
+- **Backend / desktop shell**: Go + [Wails](https://wails.io/) (no Electron, no Dart/Flutter)
 - **Frontend**: Vue 3 + Vite
-- **UI**: [PrimeVue](https://primevue.org/) (modo con tema propio, sin Tailwind) + PrimeIcons
+- **UI**: [PrimeVue](https://primevue.org/) (own-theme mode, no Tailwind) + PrimeIcons
 
-## Créditos
+## Credits
 
-Este proyecto está inspirado en [Tiled](https://www.mapeditor.org/) ([repositorio](https://github.com/mapeditor/tiled)), creado por Thorbjørn Lindeijer y colaboradores.
+This project is inspired by [Tiled](https://www.mapeditor.org/) ([repository](https://github.com/mapeditor/tiled)), created by Thorbjørn Lindeijer and contributors.
 
-- La aplicación Tiled se distribuye bajo **GPLv2**.
-- La librería `libtiled` se distribuye bajo **BSD**.
+- The Tiled application is distributed under **GPLv2**.
+- The `libtiled` library is distributed under **BSD**.
 
-Tilesmith no copia el código fuente de Tiled: es una implementación propia en Go/Vue que apunta a compatibilidad de formato y funcionalidad. **Tilesmith no es un proyecto oficial de Tiled ni está afiliado o respaldado por su equipo.**
+Tilesmith does not copy Tiled's source code: it's its own implementation in Go/Vue aiming for format and feature compatibility. **Tilesmith is not an official Tiled project and is not affiliated with or endorsed by its team.**

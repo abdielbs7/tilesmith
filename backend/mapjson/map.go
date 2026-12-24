@@ -1,12 +1,12 @@
 // Package mapjson modela el formato JSON de mapas y tilesets de Tiled.
-// La forma de estos structs (nombres de campo JSON incluidos) está
+// La forma de estos structs (nombres de campo JSON incluidos) esta
 // deliberadamente alineada con el paquete mapjson de rpg-go, para que los
 // mapas que guarda Tilesmith sean el mismo archivo que ya sabe leer el juego.
 package mapjson
 
 // Layer es una capa: de tiles (Data lleno, Type "tilelayer") o de objetos
 // (Objects lleno, Type "objectgroup"). Tiled modela ambas con la misma forma
-// de JSON, discriminada por Type, así que acá también.
+// de JSON, discriminada por Type, asi que aca tambien.
 type Layer struct {
 	Data []int `json:"data,omitempty"`
 
@@ -29,8 +29,8 @@ type Layer struct {
 	Properties []Property `json:"properties,omitempty"`
 }
 
-// Object es un elemento de una capa de objetos: un rectángulo, un punto o
-// una elipse, en coordenadas de píxeles (no encajadas a la grilla de tiles).
+// Object es un elemento de una capa de objetos: un rectangulo, un punto o
+// una elipse, en coordenadas de pixeles (no encajadas a la grilla de tiles).
 type Object struct {
 	Id       int     `json:"id"`
 	Name     string  `json:"name"`
@@ -46,7 +46,7 @@ type Object struct {
 	Ellipse bool `json:"ellipse,omitempty"`
 
 	// Gid, si no es 0, hace de este un "tile object": en vez de una forma
-	// genérica, se dibuja con la imagen del tile al que apunta el gid,
+	// generica, se dibuja con la imagen del tile al que apunta el gid,
 	// libremente (no atado a la grilla de ninguna capa de tiles). A
 	// diferencia de una celda de capa de tiles (que ancla arriba-izquierda),
 	// Tiled ancla un tile object abajo-izquierda: (X, Y) es su esquina
@@ -61,8 +61,8 @@ type Object struct {
 }
 
 // ObjectText es el contenido y estilo de un objeto de texto. Tiled soporta
-// bastantes campos más (familia de fuente, negrita/itálica, alineación,
-// ajuste de línea); acá solo los básicos.
+// bastantes campos mas (familia de fuente, negrita/italica, alineacion,
+// ajuste de linea); aca solo los basicos.
 type ObjectText struct {
 	Text      string `json:"text"`
 	Color     string `json:"color,omitempty"`
@@ -70,27 +70,27 @@ type ObjectText struct {
 }
 
 // Property es una propiedad personalizada tipada. Tiled permite bastantes
-// tipos más (color, file, object, class); acá solo los básicos, que cubren
-// la enorme mayoría de usos reales.
+// tipos mas (color, file, object, class); aca solo los basicos, que cubren
+// la enorme mayoria de usos reales.
 type Property struct {
 	Name  string      `json:"name"`
 	Type  string      `json:"type"` // "string" | "int" | "float" | "bool"
 	Value interface{} `json:"value"`
 }
 
-// TilesetRef es la referencia a un tileset dentro del mapa: desde qué gid
-// empieza (FirstGid) y en qué archivo buscar su contenido (Source, relativo
+// TilesetRef es la referencia a un tileset dentro del mapa: desde que gid
+// empieza (FirstGid) y en que archivo buscar su contenido (Source, relativo
 // al archivo del mapa).
 type TilesetRef struct {
 	FirstGid int    `json:"firstgid"`
 	Source   string `json:"source"`
 }
 
-// Tile es cada entrada de "tiles" en un tileset. En uno de colección de
-// imágenes (cada tile es su propio archivo, como buildings.json en rpg-go)
-// Image/ImageWidth/ImageHeight van puestos. En uno de imagen única es solo
+// Tile es cada entrada de "tiles" en un tileset. En uno de coleccion de
+// imagenes (cada tile es su propio archivo, como buildings.json en rpg-go)
+// Image/ImageWidth/ImageHeight van puestos. En uno de imagen unica es solo
 // metadata extra para un tile que ya tiene imagen por estar recortado del
-// tileset (por ahora, su animación), así que esos tres van vacíos.
+// tileset (por ahora, su animacion), asi que esos tres van vacios.
 type Tile struct {
 	Id          int    `json:"id"`
 	Image       string `json:"image,omitempty"`
@@ -99,16 +99,16 @@ type Tile struct {
 
 	Animation []Frame `json:"animation,omitempty"`
 
-	// ObjectGroup, si no es nil, son las formas de colisión de este tile:
+	// ObjectGroup, si no es nil, son las formas de colision de este tile:
 	// Tiled las guarda como una capa de objetos normal (mismo Object que usa
 	// una capa de objetos del mapa), solo que colgando del tile en vez del
-	// mapa. Tilesmith no la dibuja en ningún lado por su cuenta — es carga de
+	// mapa. Tilesmith no la dibuja en ningun lado por su cuenta — es carga de
 	// datos para que el juego que consuma el mapa la use para su propia
-	// colisión.
+	// colision.
 	ObjectGroup *TileObjectGroup `json:"objectgroup,omitempty"`
 }
 
-// TileObjectGroup es la capa de colisión de un Tile. Type/DrawOrder son
+// TileObjectGroup es la capa de colision de un Tile. Type/DrawOrder son
 // siempre los mismos valores fijos que escribe Tiled real para esto.
 type TileObjectGroup struct {
 	Type      string   `json:"type"`
@@ -116,16 +116,16 @@ type TileObjectGroup struct {
 	Objects   []Object `json:"objects,omitempty"`
 }
 
-// Frame es un cuadro de la animación de un tile: qué tile local mostrar
-// (TileId) y por cuántos milisegundos (Duration).
+// Frame es un cuadro de la animacion de un tile: que tile local mostrar
+// (TileId) y por cuantos milisegundos (Duration).
 type Frame struct {
 	TileId   int `json:"tileid"`
 	Duration int `json:"duration"`
 }
 
-// Grid describe el tamaño de celda de un tileset de colección de imágenes.
-// Solo aplica a ese modo, por eso va detrás de un puntero: así se omite del
-// JSON en un tileset de imagen única.
+// Grid describe el tamano de celda de un tileset de coleccion de imagenes.
+// Solo aplica a ese modo, por eso va detras de un puntero: asi se omite del
+// JSON en un tileset de imagen unica.
 type Grid struct {
 	Height      int    `json:"height"`
 	Orientation string `json:"orientation"`
@@ -134,9 +134,9 @@ type Grid struct {
 
 // Tileset es el contenido de un archivo de tileset externo. Soporta los dos
 // modos de Tiled:
-//   - Imagen única: Image/ImageWidth/ImageHeight puestos, Tiles vacío.
-//   - Colección de imágenes: Tiles con una imagen por tile (como ya usa
-//     rpg-go), Image vacío.
+//   - Imagen unica: Image/ImageWidth/ImageHeight puestos, Tiles vacio.
+//   - Coleccion de imagenes: Tiles con una imagen por tile (como ya usa
+//     rpg-go), Image vacio.
 type Tileset struct {
 	Columns      int    `json:"columns"`
 	Grid         *Grid  `json:"grid,omitempty"`
@@ -159,7 +159,7 @@ type Tileset struct {
 }
 
 // WangColor es un color/terreno definido dentro de un WangSet (ej. "pasto",
-// "agua"). Tile es el id local de un tile del tileset usado como ícono para
+// "agua"). Tile es el id local de un tile del tileset usado como icono para
 // representar este color en la interfaz (-1 si no hay ninguno elegido).
 type WangColor struct {
 	Name        string  `json:"name"`
@@ -168,7 +168,7 @@ type WangColor struct {
 	Probability float64 `json:"probability"`
 }
 
-// WangTile asocia un tile (por su id local) a un WangId: qué color de
+// WangTile asocia un tile (por su id local) a un WangId: que color de
 // terreno le corresponde a cada una de sus 8 posiciones (ver WangSet.WangId).
 type WangTile struct {
 	TileId int    `json:"tileid"`
@@ -179,17 +179,17 @@ type WangTile struct {
 // formato real de Tiled admite tres tipos (Corner/Edge/Mixed) con hasta 8
 // posiciones por WangId -- Top,TopRight,Right,BottomRight,Bottom,BottomLeft,
 // Left,TopLeft, en ese orden fijo (confirmado contra
-// src/libtiled/wangset.h y maptovariantconverter.cpp del propio Tiled). Acá
-// se soporta nada más el tipo "corner" (que es el que de verdad arma tilesets
-// de transición de borde estilo blob/autotile, el caso real de este
-// proyecto); Tilesmith solo llena los 4 índices impares (las esquinas) de
-// cada WangId y deja los pares (los bordes) en 0 — un archivo que sí usa
-// bordes o tipo mixto, abierto acá, conserva esos valores intactos (no se
+// src/libtiled/wangset.h y maptovariantconverter.cpp del propio Tiled). Aca
+// se soporta nada mas el tipo "corner" (que es el que de verdad arma tilesets
+// de transicion de borde estilo blob/autotile, el caso real de este
+// proyecto); Tilesmith solo llena los 4 indices impares (las esquinas) de
+// cada WangId y deja los pares (los bordes) en 0 — un archivo que si usa
+// bordes o tipo mixto, abierto aca, conserva esos valores intactos (no se
 // tocan al leer/escribir), pero Tilesmith no los edita ni los entiende.
 type WangSet struct {
 	Name      string      `json:"name"`
 	Type      string      `json:"type"` // Tilesmith siempre escribe "corner"
-	Tile      int         `json:"tile"` // id local usado como ícono del set, -1 si ninguno
+	Tile      int         `json:"tile"` // id local usado como icono del set, -1 si ninguno
 	Colors    []WangColor `json:"colors"`
 	WangTiles []WangTile  `json:"wangtiles"`
 }

@@ -12,7 +12,7 @@ import (
 )
 
 // imageDimensions lee solo el encabezado de la imagen (sin decodificarla
-// entera) para obtener su ancho y alto en píxeles.
+// entera) para obtener su ancho y alto en pixeles.
 func imageDimensions(path string) (width, height int, err error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -22,7 +22,7 @@ func imageDimensions(path string) (width, height int, err error) {
 
 	cfg, _, err := image.DecodeConfig(f)
 	if err != nil {
-		return 0, 0, fmt.Errorf("no se pudo leer la imagen %q: %w", path, err)
+		return 0, 0, fmt.Errorf("couldn't read image %q: %w", path, err)
 	}
 	return cfg.Width, cfg.Height, nil
 }
@@ -54,11 +54,11 @@ func imageAsDataURL(path string) (string, error) {
 func writeDataURL(dataURL, destPath string) error {
 	_, b64, found := strings.Cut(dataURL, ",")
 	if !found {
-		return fmt.Errorf("data URL con formato inesperado")
+		return fmt.Errorf("unexpected data URL format")
 	}
 	bytes, err := base64.StdEncoding.DecodeString(b64)
 	if err != nil {
-		return fmt.Errorf("no se pudo decodificar la imagen: %w", err)
+		return fmt.Errorf("couldn't decode image: %w", err)
 	}
 	return os.WriteFile(destPath, bytes, 0o644)
 }

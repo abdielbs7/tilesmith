@@ -11,22 +11,23 @@ import {
   PickAutoMapRuleFile,
   ApplyAutoMap,
 } from '../../wailsjs/go/backend/App'
+import {strings} from '../strings'
 
 // --- Multidocumento ---------------------------------------------------------
-// Todo el estado de "el mapa que se está editando ahora" sigue viviendo en
+// Todo el estado de "el mapa que se esta editando ahora" sigue viviendo en
 // los campos planos de abajo (mapData, tilesets, history, zoom, etc.),
-// exactamente como antes de esta sección -- así ningún componente que ya los
+// exactamente como antes de esta seccion -- asi ningun componente que ya los
 // lee/escribe por nombre (MapCanvas.vue, TilesetPalette.vue, LayersPanel.vue,
 // etc.) tiene que cambiar. Lo nuevo es que esos campos se pueden GUARDAR a un
 // costado (en editor.documents) y volver a traer: cambiar de pestaña es
 // volcar los campos planos actuales a documents[activeDocumentIndex] y
-// después copiar documents[nuevoIndex] de vuelta a los campos planos -- la
-// misma reasignación en bloque que ya usaba applyState() para Nuevo/Abrir
-// (ahora buildDocFromState más abajo), que ya se sabe dispara bien la
-// recarga de imágenes de MapCanvas.vue/TilesetPalette.vue (miran una
-// reasignación superficial de editor.mapData, no una mutación profunda).
+// despues copiar documents[nuevoIndex] de vuelta a los campos planos -- la
+// misma reasignacion en bloque que ya usaba applyState() para Nuevo/Abrir
+// (ahora buildDocFromState mas abajo), que ya se sabe dispara bien la
+// recarga de imagenes de MapCanvas.vue/TilesetPalette.vue (miran una
+// reasignacion superficial de editor.mapData, no una mutacion profunda).
 //
-// tool/objectTool NO están acá: confirmado contra la fuente real de Tiled
+// tool/objectTool NO estan aca: confirmado contra la fuente real de Tiled
 // (src/tiled/mapeditor.h, mSelectedTool es un campo del editor, no del
 // documento) que la herramienta elegida se mantiene al cambiar de pestaña.
 const DOC_FIELDS = [
@@ -43,56 +44,56 @@ function freshDocDefaults() {
     mapData: null,
     // Un bundle por tileset que referencia el mapa (mapData.tilesets[i]), en
     // el mismo orden: {tileset, tilesetImageDataUrl, tileImageUrls}. Un mapa
-    // puede tener más de uno (ej. un tileset de piso y otro de edificios).
+    // puede tener mas de uno (ej. un tileset de piso y otro de edificios).
     tilesets: [],
-    // Cuál de editor.tilesets se está usando para pintar ahora mismo; lo
+    // Cual de editor.tilesets se esta usando para pintar ahora mismo; lo
     // cambia la pestaña activa en TilesetPalette.vue.
     activeTilesetIndex: 0,
     selectedGid: 0,
     currentMapPath: '',
-    // Orientación que se le estampa al tile elegido al pintar (pincel, balde,
+    // Orientacion que se le estampa al tile elegido al pintar (pincel, balde,
     // relleno rectangular y objeto-tile) -- mismos 3 bits que usa Tiled real
-    // (ver FLIP_H/V/D más abajo), independientes del tile en sí: se mantienen
+    // (ver FLIP_H/V/D mas abajo), independientes del tile en si: se mantienen
     // al cambiar de tile para poder pintar varios seguidos con la misma vuelta.
     paintFlipH: false,
     paintFlipV: false,
     paintFlipD: false,
-    // Terrain Sets: qué WangSet del tileset activo se está autorando/pintando,
-    // modo autoría ("Definir terreno", overlay de esquinas en la paleta) y con
-    // qué color de terreno pinta la herramienta 'terrain' (índice 1-based
-    // dentro de wangset.colors, 0 = ninguno elegido todavía).
+    // Terrain Sets: que WangSet del tileset activo se esta autorando/pintando,
+    // modo autoria ("Definir terreno", overlay de esquinas en la paleta) y con
+    // que color de terreno pinta la herramienta 'terrain' (indice 1-based
+    // dentro de wangset.colors, 0 = ninguno elegido todavia).
     activeWangSetIndex: 0,
     terrainEditMode: false,
     paintTerrainColorIndex: 0,
     activeLayerIndex: 0,
     selectedObjectIndex: null,
     // {cells: [index, ...]} en la capa de tiles activa, o null. No necesariamente
-    // un rectángulo relleno: la varita mágica y "seleccionar igual" producen
-    // formas sueltas, por eso se guarda como lista de índices y no como
-    // esquinas de un rectángulo.
+    // un rectangulo relleno: la varita magica y "seleccionar igual" producen
+    // formas sueltas, por eso se guarda como lista de indices y no como
+    // esquinas de un rectangulo.
     selection: null,
     clipboard: null, // {width, height, data}-- data[i] es un gid, o null si esa celda no estaba seleccionada (no se toca al pegar)
-    // Modo aparte, no un tool de tile/objeto más: aplica a la capa activa sea
+    // Modo aparte, no un tool de tile/objeto mas: aplica a la capa activa sea
     // cual sea su tipo (layer.x/y existe en capas de tiles y de objetos por
-    // igual), así que conviene un interruptor propio en vez de duplicarlo en
+    // igual), asi que conviene un interruptor propio en vez de duplicarlo en
     // las dos listas de herramientas.
     layerOffsetMode: false,
     history: {past: [], future: []},
     zoom: 2,
     paletteZoom: 2,
     // Estado del scroll del canvas, para que el minimapa pueda dibujar el
-    // rectángulo de "qué parte se está viendo" sin acceso directo al DOM de
+    // rectangulo de "que parte se esta viendo" sin acceso directo al DOM de
     // MapCanvas.vue (son componentes hermanos).
     viewport: {scrollLeft: 0, scrollTop: 0, clientWidth: 0, clientHeight: 0},
-    // Pedido de "centrar la vista acá" desde el minimapa; MapCanvas.vue lo
+    // Pedido de "centrar la vista aca" desde el minimapa; MapCanvas.vue lo
     // escucha y mueve su propio scroll. Un objeto nuevo en cada pedido (en vez
     // de mutar uno existente) para que un watch sin deep lo detecte siempre,
     // incluso si se pide centrar dos veces seguidas en el mismo lugar.
     centerRequest: null,
-    // true = el documento cambió desde el último guardado (o desde que se
-    // creó/abrió, si nunca se guardó). Booleano simple, a diferencia del
+    // true = el documento cambio desde el ultimo guardado (o desde que se
+    // creo/abrio, si nunca se guardo). Booleano simple, a diferencia del
     // sistema exacto de Tiled real (que detecta volver justo al punto
-    // guardado deshaciendo y se marca limpio de nuevo) -- recorte explícito.
+    // guardado deshaciendo y se marca limpio de nuevo) -- recorte explicito.
     dirty: false,
   }
 }
@@ -103,8 +104,8 @@ export const editor = reactive({
   // Documentos abiertos (uno por pestaña). El activo vive duplicado: su
   // estado "de verdad" son los campos planos de este mismo objeto (abajo),
   // documents[activeDocumentIndex] queda con una copia vieja hasta la
-  // próxima vez que se cambie de pestaña o se cierre alguno -- ver
-  // snapshotDocFields/restoreDocFields más abajo.
+  // proxima vez que se cambie de pestaña o se cierre alguno -- ver
+  // snapshotDocFields/restoreDocFields mas abajo.
   documents: [],
   activeDocumentIndex: -1,
   ...freshDocDefaults(),
@@ -120,10 +121,10 @@ function restoreDocFields(doc) {
   for (const key of DOC_FIELDS) editor[key] = doc[key]
 }
 
-// markDirty se llama en los puntos donde el código ya centraliza toda
-// mutación real del documento activo (fin de un trazo, fin de un snapshot de
-// undo, auto-mapeo) -- ver esos sitios más abajo, no hace falta llamarla a
-// mano en cada función que edita algo.
+// markDirty se llama en los puntos donde el codigo ya centraliza toda
+// mutacion real del documento activo (fin de un trazo, fin de un snapshot de
+// undo, auto-mapeo) -- ver esos sitios mas abajo, no hace falta llamarla a
+// mano en cada funcion que edita algo.
 function markDirty() {
   editor.dirty = true
 }
@@ -164,9 +165,9 @@ export function closeDocument(index) {
   }
 }
 
-// documentPath lee el path "en vivo" de cualquier documento por índice, sea
-// el activo (todavía en los campos planos, no volcado a editor.documents
-// hasta el próximo cambio de pestaña) o no.
+// documentPath lee el path "en vivo" de cualquier documento por indice, sea
+// el activo (todavia en los campos planos, no volcado a editor.documents
+// hasta el proximo cambio de pestaña) o no.
 function documentPath(index) {
   return index === editor.activeDocumentIndex ? editor.currentMapPath : (editor.documents[index]?.currentMapPath ?? '')
 }
@@ -217,21 +218,21 @@ export function paletteZoomOut() {
 }
 
 // --- Voltear/rotar al pintar -----------------------------------------------
-// Bits altos de gid que usa el formato real de Tiled para la orientación de
+// Bits altos de gid que usa el formato real de Tiled para la orientacion de
 // un tile (confirmado contra src/libtiled/maprenderer.cpp del propio Tiled,
 // no adivinado). El id real del tile siempre fue `gid & 0x1FFFFFFF` en este
-// archivo (se leía así desde antes de esta función existir); lo nuevo acá es
-// que ahora también se ESCRIBEN estos bits al pintar, y MapCanvas.vue los usa
+// archivo (se leia asi desde antes de esta funcion existir); lo nuevo aca es
+// que ahora tambien se ESCRIBEN estos bits al pintar, y MapCanvas.vue los usa
 // para dibujar con la vuelta correspondiente.
 export const FLIP_H = 0x80000000
 export const FLIP_V = 0x40000000
 export const FLIP_D = 0x20000000
 
-// Las 8 combinaciones de H/V/D son, ni más ni menos, las 8 simetrías de un
-// cuadrado (4 rotaciones + 4 reflejos): "rotar 90° más" es una permutación
-// fija entre esas 8 combinaciones, no una operación aritmética directa sobre
-// los bits. Las tablas salen de resolver esa permutación a mano a partir de
-// la fórmula de maprenderer.cpp (ver notas de la Fase 3 del plan); índice =
+// Las 8 combinaciones de H/V/D son, ni mas ni menos, las 8 simetrias de un
+// cuadrado (4 rotaciones + 4 reflejos): "rotar 90° mas" es una permutacion
+// fija entre esas 8 combinaciones, no una operacion aritmetica directa sobre
+// los bits. Las tablas salen de resolver esa permutacion a mano a partir de
+// la formula de maprenderer.cpp (ver notas de la Fase 3 del plan); indice =
 // H + V*2 + D*4.
 const ROTATE_CW = [5, 4, 7, 6, 2, 3, 0, 1]
 const ROTATE_CCW = [6, 7, 4, 5, 1, 0, 3, 2]
@@ -262,14 +263,14 @@ export function rotatePaintCCW() {
   setFlipCode(ROTATE_CCW[flipCode()])
 }
 
-// stampGid aplica la orientación actual a un gid base antes de pintarlo. Los
-// operadores bit a bit de JS trabajan en enteros de 32 bits CON signo, así
-// que `gid | FLIP_H` a secas puede devolver un número negativo (el bit 31
+// stampGid aplica la orientacion actual a un gid base antes de pintarlo. Los
+// operadores bit a bit de JS trabajan en enteros de 32 bits CON signo, asi
+// que `gid | FLIP_H` a secas puede devolver un numero negativo (el bit 31
 // prendido se interpreta como signo, no como magnitud) en vez del entero sin
 // signo grande que espera el formato de Tiled; el final `>>> 0` reinterpreta
-// ese mismo patrón de bits como sin signo, que es la forma correcta.
+// ese mismo patron de bits como sin signo, que es la forma correcta.
 export function stampGid(baseGid) {
-  if (!baseGid) return baseGid // el borrador (0) nunca lleva orientación
+  if (!baseGid) return baseGid // el borrador (0) nunca lleva orientacion
   let gid = baseGid
   if (editor.paintFlipH) gid |= FLIP_H
   if (editor.paintFlipV) gid |= FLIP_V
@@ -279,8 +280,8 @@ export function stampGid(baseGid) {
 
 // buildDocFromState arma un documento nuevo (ver freshDocDefaults) a partir
 // de lo que devuelve NewMap/OpenMap. No activa nada por su cuenta -- lo hace
-// addDocument/switchToDocument, que además se encargan de guardar a un
-// costado el documento activo anterior (si había uno).
+// addDocument/switchToDocument, que ademas se encargan de guardar a un
+// costado el documento activo anterior (si habia uno).
 function buildDocFromState(state, path) {
   return {
     ...freshDocDefaults(),
@@ -291,11 +292,11 @@ function buildDocFromState(state, path) {
   }
 }
 
-// createNewMap pide, además de los datos del formulario, si el tileset es de
-// imagen única (un archivo, grilla fija) o de colección (varios archivos,
+// createNewMap pide, ademas de los datos del formulario, si el tileset es de
+// imagen unica (un archivo, grilla fija) o de coleccion (varios archivos,
 // un tile por imagen, como los edificios de rpg-go) — en ese caso el
-// diálogo nativo deja elegir varios a la vez. Nuevo siempre agrega una
-// pestaña, nunca reemplaza las que ya había abiertas (igual que Tiled real).
+// dialogo nativo deja elegir varios a la vez. Nuevo siempre agrega una
+// pestaña, nunca reemplaza las que ya habia abiertas (igual que Tiled real).
 export async function createNewMap(params) {
   if (params.collection) {
     const tilesetImagePaths = await PickTilesetImages()
@@ -311,7 +312,7 @@ export async function createNewMap(params) {
   return true
 }
 
-// Si el archivo elegido ya está abierto en otra pestaña, enfoca esa pestaña
+// Si el archivo elegido ya esta abierto en otra pestaña, enfoca esa pestaña
 // en vez de leerlo de nuevo y duplicarlo (igual que Tiled real).
 export async function openMapFromDisk() {
   const path = await PickMapFileToOpen()
@@ -326,9 +327,9 @@ export async function openMapFromDisk() {
   return true
 }
 
-// Si el mapa ya tiene un archivo conocido (se abrió de disco o ya se guardó
-// una vez), "Guardar" pisa ese mismo archivo directo, sin diálogo — recién
-// para un mapa nuevo que nunca se guardó hace falta preguntar dónde.
+// Si el mapa ya tiene un archivo conocido (se abrio de disco o ya se guardo
+// una vez), "Guardar" pisa ese mismo archivo directo, sin dialogo — recien
+// para un mapa nuevo que nunca se guardo hace falta preguntar donde.
 export async function saveMapToDisk() {
   if (!editor.mapData) return false
   if (editor.currentMapPath) {
@@ -351,9 +352,9 @@ export async function saveMapToDisk() {
 }
 
 // saveAllDocuments guarda todos los documentos abiertos que ya tengan
-// archivo conocido -- los nunca guardados se saltean (pedir ubicación de
-// varios en cadena sería una seguidilla de diálogos confusa; esos se guardan
-// a mano desde su propia pestaña). Devuelve cuántos guardó y cuántos saltó,
+// archivo conocido -- los nunca guardados se saltean (pedir ubicacion de
+// varios en cadena seria una seguidilla de dialogos confusa; esos se guardan
+// a mano desde su propia pestaña). Devuelve cuantos guardo y cuantos salto,
 // para el toast de App.vue.
 export async function saveAllDocuments() {
   let saved = 0
@@ -374,7 +375,7 @@ export async function saveAllDocuments() {
 }
 
 // --- Tilesets --------------------------------------------------------------
-// Un mapa puede referenciar más de un tileset (ej. piso + edificios); cada
+// Un mapa puede referenciar mas de un tileset (ej. piso + edificios); cada
 // uno ocupa un rango de gid propio, consecutivo al anterior (firstgid del
 // siguiente = firstgid + tilecount del anterior), igual que arma Tiled real.
 
@@ -388,8 +389,8 @@ export function setActiveTilesetIndex(index) {
   editor.activeWangSetIndex = 0 // cada tileset tiene su propia lista de wangsets
 }
 
-// tilesetIndexForGid ubica, para un gid ya sin los bits de flip/rotación, a
-// cuál tileset (índice en editor.tilesets/mapData.tilesets) pertenece.
+// tilesetIndexForGid ubica, para un gid ya sin los bits de flip/rotacion, a
+// cual tileset (indice en editor.tilesets/mapData.tilesets) pertenece.
 // mapData.tilesets viene ordenado por firstgid ascendente, como lo arma
 // siempre este editor (y como lo espera el formato de Tiled).
 export function tilesetIndexForGid(gid) {
@@ -401,9 +402,9 @@ export function tilesetIndexForGid(gid) {
   return -1
 }
 
-// selectGidAndTileset es lo que usa el gotero: además de elegir el tile,
+// selectGidAndTileset es lo que usa el gotero: ademas de elegir el tile,
 // cambia la pestaña activa de la paleta para que quede mostrando el tileset
-// al que pertenece el tile recién elegido (si ya no era el activo).
+// al que pertenece el tile recien elegido (si ya no era el activo).
 export function selectGidAndTileset(gid) {
   const index = tilesetIndexForGid(gid)
   if (index === -1) return
@@ -411,9 +412,9 @@ export function selectGidAndTileset(gid) {
   editor.activeTilesetIndex = index
 }
 
-// addTilesetToMap suma un tileset más (de imagen única o de colección) al
-// mapa abierto, sin tocar sus capas ni los tilesets que ya tenía. Deja la
-// pestaña activa en el tileset recién agregado.
+// addTilesetToMap suma un tileset mas (de imagen unica o de coleccion) al
+// mapa abierto, sin tocar sus capas ni los tilesets que ya tenia. Deja la
+// pestaña activa en el tileset recien agregado.
 export async function addTilesetToMap({collection, tileWidth, tileHeight} = {}) {
   if (!editor.mapData || !editor.tilesets.length) return false
 
@@ -445,11 +446,11 @@ function applyAddedTileset(result) {
 }
 
 // applyAutoMap pide un mapa de reglas y lo corre sobre el mapa actual (ver
-// backend/automap para el algoritmo). Es una operación grande y de una sola
-// vez, así que --- a diferencia de pintar --- no pasa por el historial de
-// deshacer: lo limpia en vez de sumarse a él, para no dejarlo en un estado
-// a medias si alguien deshiciera justo un cambio que el auto-mapeo también
-// tocó. Devuelve null si se canceló el diálogo, si no cuántas reglas matchearon.
+// backend/automap para el algoritmo). Es una operacion grande y de una sola
+// vez, asi que --- a diferencia de pintar --- no pasa por el historial de
+// deshacer: lo limpia en vez de sumarse a el, para no dejarlo en un estado
+// a medias si alguien deshiciera justo un cambio que el auto-mapeo tambien
+// toco. Devuelve null si se cancelo el dialogo, si no cuantas reglas matchearon.
 export async function applyAutoMap() {
   if (!editor.mapData) return null
   const ruleMapPath = await PickAutoMapRuleFile()
@@ -470,12 +471,12 @@ export function activeLayer() {
   return editor.mapData?.layers[editor.activeLayerIndex] ?? null
 }
 
-// --- Deshacer/rehacer genérico (todo lo que no es pintar) ------------------
-// El pintado (más abajo) agrupa cambios celda por celda, mucho más barato
-// para algo que pasa en cada mousemove de un trazo. Para todo lo demás
+// --- Deshacer/rehacer generico (todo lo que no es pintar) ------------------
+// El pintado (mas abajo) agrupa cambios celda por celda, mucho mas barato
+// para algo que pasa en cada mousemove de un trazo. Para todo lo demas
 // (estructura de capas, objetos, propiedades, redimensionar, agregar un
-// tileset) alcanza con un snapshot completo de antes/después: son
-// operaciones raras, no por-frame, así que clonar mapData entero cada vez
+// tileset) alcanza con un snapshot completo de antes/despues: son
+// operaciones raras, no por-frame, asi que clonar mapData entero cada vez
 // no pesa. Las dos formas de entrada conviven en el mismo editor.history,
 // distinguidas por entry.type, para que deshacer/rehacer salten entre
 // pinceladas y cambios estructurales en el orden real en que pasaron.
@@ -484,8 +485,8 @@ export function activeLayer() {
 // lectura normal son proxies reactivos de Vue, y structuredClone() rechaza
 // un proxy de lleno con "DataCloneError" aunque su contenido sea JSON
 // perfectamente plano (confirmado a mano: Vue nunca GUARDA un proxy dentro
-// del árbol de datos crudo, solo los crea al leer, así que un toRaw() en
-// cada raíz alcanza, no hace falta uno por cada nivel anidado).
+// del arbol de datos crudo, solo los crea al leer, asi que un toRaw() en
+// cada raiz alcanza, no hace falta uno por cada nivel anidado).
 export function snapshotState() {
   return structuredClone({mapData: toRaw(editor.mapData), tilesets: toRaw(editor.tilesets)})
 }
@@ -502,7 +503,7 @@ export function withUndoSnapshot(mutateFn) {
 // objeto, arrastrar el offset de una capa, escribir en un input de
 // propiedad): begin al empezar el gesto, end al soltarlo/perder el foco, una
 // sola entrada de historial por gesto entero en vez de una por cada
-// mousemove/tecla. Si el gesto no cambió nada (ej. foco y blur sin tocar
+// mousemove/tecla. Si el gesto no cambio nada (ej. foco y blur sin tocar
 // nada) no se ensucia el historial.
 let pendingSnapshotBefore = null
 
@@ -523,9 +524,9 @@ export function endSnapshotEdit() {
 
 // --- Vista: scroll + minimapa ---------------------------------------------
 // MapCanvas.vue y el minimapa son hermanos (no hay paso de props directo),
-// así que se coordinan a través de este estado compartido: MapCanvas.vue
-// publica su scroll acá, el minimapa lo lee para dibujar el rectángulo de
-// "qué se ve" y pide centrar en un punto nuevo con centerViewportOn.
+// asi que se coordinan a traves de este estado compartido: MapCanvas.vue
+// publica su scroll aca, el minimapa lo lee para dibujar el rectangulo de
+// "que se ve" y pide centrar en un punto nuevo con centerViewportOn.
 
 export function updateViewport(partial) {
   Object.assign(editor.viewport, partial)
@@ -535,11 +536,11 @@ export function centerViewportOn(displayedX, displayedY) {
   editor.centerRequest = {x: displayedX, y: displayedY}
 }
 
-// --- Selección (rectangular, varita mágica, o "igual en todo el mapa") +
+// --- Seleccion (rectangular, varita magica, o "igual en todo el mapa") +
 // copiar/pegar (capas de tiles) --------------------------------------------
-// editor.selection.cells es siempre una lista plana de índices de celda; de
-// dónde salió (arrastrar un rectángulo, la varita mágica, seleccionar todos
-// los tiles iguales) no importa una vez armada, todo lo de acá para abajo
+// editor.selection.cells es siempre una lista plana de indices de celda; de
+// donde salio (arrastrar un rectangulo, la varita magica, seleccionar todos
+// los tiles iguales) no importa una vez armada, todo lo de aca para abajo
 // trabaja igual sobre cualquier forma, rectangular o no.
 
 function selectionBounds() {
@@ -559,7 +560,7 @@ export function setSelection(cells) {
   editor.selection = cells?.length ? {cells} : null
 }
 
-// setSelectionRect arma la selección como el rectángulo relleno entre dos
+// setSelectionRect arma la seleccion como el rectangulo relleno entre dos
 // esquinas de celda — lo que produce arrastrar con la herramienta "select".
 export function setSelectionRect(startCol, startRow, endCol, endRow) {
   const layer = activeLayer()
@@ -581,8 +582,8 @@ export function clearSelection() {
   editor.selection = null
 }
 
-// magicWandSelect selecciona la región 4-conectada de celdas con el mismo
-// gid que startIndex (como floodFill, pero junta índices en vez de pintar).
+// magicWandSelect selecciona la region 4-conectada de celdas con el mismo
+// gid que startIndex (como floodFill, pero junta indices en vez de pintar).
 export function magicWandSelect(startIndex) {
   const layer = activeLayer()
   if (!layer || layer.type !== 'tilelayer') return
@@ -611,7 +612,7 @@ export function magicWandSelect(startIndex) {
 }
 
 // selectSameTile selecciona TODAS las celdas de la capa activa con el mismo
-// gid que startIndex, estén conectadas o no (a diferencia de la varita mágica).
+// gid que startIndex, esten conectadas o no (a diferencia de la varita magica).
 export function selectSameTile(startIndex) {
   const layer = activeLayer()
   if (!layer || layer.type !== 'tilelayer') return
@@ -644,9 +645,9 @@ export function copySelection() {
   const width = maxCol - minCol + 1
   const height = maxRow - minRow + 1
   // null = esa celda del recorte no estaba seleccionada: al pegar no se toca
-  // (deja pasar lo que ya hubiera ahí), a diferencia de un gid 0 (borrador),
-  // que si pinta como vacío. Así una selección no rectangular (varita mágica,
-  // "seleccionar igual") copia y pega solo su forma real, no su rectángulo
+  // (deja pasar lo que ya hubiera ahi), a diferencia de un gid 0 (borrador),
+  // que si pinta como vacio. Asi una seleccion no rectangular (varita magica,
+  // "seleccionar igual") copia y pega solo su forma real, no su rectangulo
   // envolvente completo.
   const data = new Array(width * height).fill(null)
   for (const index of cells) {
@@ -659,8 +660,8 @@ export function copySelection() {
 
 // pasteClipboardAt pega con la esquina superior izquierda del portapapeles
 // en (col, row); las celdas que caigan fuera del mapa, o que el recorte haya
-// dejado en null (fuera de la selección original), se descartan. Pasa por
-// el mismo begin/paint/endStroke que pintar a mano, así el deshacer ya
+// dejado en null (fuera de la seleccion original), se descartan. Pasa por
+// el mismo begin/paint/endStroke que pintar a mano, asi el deshacer ya
 // existente lo cubre sin nada extra.
 export function pasteClipboardAt(col, row) {
   const layer = activeLayer()
@@ -681,8 +682,8 @@ export function pasteClipboardAt(col, row) {
     }
   }
   endStroke()
-  // La selección "sigue" al pegado: muestra justo las celdas que se acaban
-  // de estampar, y de paso un Ctrl+C inmediato después copiaría lo mismo.
+  // La seleccion "sigue" al pegado: muestra justo las celdas que se acaban
+  // de estampar, y de paso un Ctrl+C inmediato despues copiaria lo mismo.
   setSelection(pasted)
 }
 
@@ -693,8 +694,8 @@ export function pasteClipboardAtSelection() {
 
 // --- Desplazar una capa (offset x/y) ---------------------------------------
 // Aparte de los tools de pintar/seleccionar: aplica a la capa activa sea de
-// tiles o de objetos por igual, así que es un modo propio (ver layerOffsetMode
-// más arriba) en vez de un valor más de editor.tool/objectTool.
+// tiles o de objetos por igual, asi que es un modo propio (ver layerOffsetMode
+// mas arriba) en vez de un valor mas de editor.tool/objectTool.
 
 export function toggleLayerOffsetMode() {
   editor.layerOffsetMode = !editor.layerOffsetMode
@@ -707,7 +708,7 @@ export function setLayerOffset(layer, x, y) {
 
 // --- Propiedades del mapa -------------------------------------------------
 // Distintas de las de una capa u objeto (propertiesOwner): estas son del
-// mapa en sí, el mismo nivel que su tamaño o color de fondo.
+// mapa en si, el mismo nivel que su tamaño o color de fondo.
 
 export function addMapProperty() {
   if (!editor.mapData) return
@@ -725,10 +726,10 @@ export function removeMapProperty(index) {
 }
 
 // resizeMap cambia el ancho/alto del mapa, ancladando el contenido actual
-// en la esquina superior izquierda: agrandar agrega celdas vacías abajo
+// en la esquina superior izquierda: agrandar agrega celdas vacias abajo
 // y/o a la derecha, achicar recorta lo que quede afuera. Los objetos no se
-// tocan (quedan en sus coordenadas de píxeles, como en Tiled real): si el
-// mapa se achica pueden terminar fuera del área visible.
+// tocan (quedan en sus coordenadas de pixeles, como en Tiled real): si el
+// mapa se achica pueden terminar fuera del area visible.
 export function resizeMap(newWidth, newHeight) {
   const map = editor.mapData
   if (!map || newWidth < 1 || newHeight < 1) return
@@ -764,7 +765,7 @@ export function resizeMap(newWidth, newHeight) {
 // Un "stroke" agrupa todas las celdas tocadas entre mousedown y mouseup (o
 // un balde entero) en una sola entrada de historial, para que deshacer un
 // trazo largo sea un solo Ctrl+Z, no uno por celda. Las capas de objetos no
-// pasan por acá todavía (ver nota más abajo, junto a las capas).
+// pasan por aca todavia (ver nota mas abajo, junto a las capas).
 
 let strokeChanges = null
 
@@ -829,7 +830,7 @@ export function undo() {
   if (!entry) return
   if (entry.type === 'snapshot') {
     // Clonado de nuevo al restaurar (no asignar entry.before directo): si no,
-    // pintar algo después de este undo mutaría en el lugar el mismo objeto
+    // pintar algo despues de este undo mutaria en el lugar el mismo objeto
     // guardado en el historial, arruinando un redo/undo posterior sobre esta
     // misma entrada.
     editor.mapData = structuredClone(toRaw(entry.before.mapData))
@@ -864,9 +865,9 @@ export function canRedo() {
 
 // --- Capas --------------------------------------------------------------
 // El undo/redo de arriba cubre pintar/borrar/balde. Agregar, sacar, mover,
-// esconder una capa, y todo lo de objetos más abajo, NO pasa por el
-// historial todavía (son operaciones mucho menos frecuentes que pintar; si
-// hace falta deshacerlas también, se suma después).
+// esconder una capa, y todo lo de objetos mas abajo, NO pasa por el
+// historial todavia (son operaciones mucho menos frecuentes que pintar; si
+// hace falta deshacerlas tambien, se suma despues).
 
 function makeLayerBase(type) {
   const map = editor.mapData
@@ -1026,9 +1027,9 @@ export function removeProperty(index) {
   })
 }
 
-// --- Animación y colisión de tiles -----------------------------------------
+// --- Animacion y colision de tiles -----------------------------------------
 // La entrada de un tile en tileset.tiles solo existe si tiene algo que
-// contar (animación y/o colisión); si le sacan todo lo que tenía, se borra
+// contar (animacion y/o colision); si le sacan todo lo que tenia, se borra
 // la entrada entera para no dejar basura tipo {id: 5} sin nada adentro.
 // Siempre sobre el tileset activo (la pestaña elegida en TilesetPalette.vue).
 
@@ -1076,13 +1077,13 @@ export function removeAnimationFrame(localId, frameIndex) {
   })
 }
 
-// --- Colisión de tiles ------------------------------------------------------
+// --- Colision de tiles ------------------------------------------------------
 // Reusa el mismo Object que ya usan las capas de objetos (rect/elipse/punto);
-// Tilesmith no la dibuja en ningún lado por su cuenta, es carga de datos para
+// Tilesmith no la dibuja en ningun lado por su cuenta, es carga de datos para
 // que el juego que consuma el mapa (ej. rpg-go) la use para su propia
-// colisión. Se edita entera de una (TileCollisionDialog.vue junta su propia
-// lista en memoria y la manda completa acá), así que no hace falta un
-// add/remove de a uno como con los cuadros de animación.
+// colision. Se edita entera de una (TileCollisionDialog.vue junta su propia
+// lista en memoria y la manda completa aca), asi que no hace falta un
+// add/remove de a uno como con los cuadros de animacion.
 export function tileCollisionObjects(localId) {
   return findTileEntry(localId)?.objectgroup?.objects ?? []
 }
@@ -1104,10 +1105,10 @@ export function setTileCollisionObjects(localId, objects) {
 // --- Terrain Sets (Wang, solo tipo "corner") --------------------------------
 // Mismo WangId de 8 posiciones que usa el formato real de Tiled (confirmado
 // contra src/libtiled/wangset.h): [Top,TopRight,Right,BottomRight,Bottom,
-// BottomLeft,Left,TopLeft], 0-indexado. Tilesmith arma y entiende nada más
-// sets de tipo "corner": solo llena los 4 índices impares (las esquinas) y
-// deja los pares (bordes) siempre en 0. El valor de cada posición es 1 + el
-// índice del color en wangset.colors (0 = sin asignar), tal cual Tiled.
+// BottomLeft,Left,TopLeft], 0-indexado. Tilesmith arma y entiende nada mas
+// sets de tipo "corner": solo llena los 4 indices impares (las esquinas) y
+// deja los pares (bordes) siempre en 0. El valor de cada posicion es 1 + el
+// indice del color en wangset.colors (0 = sin asignar), tal cual Tiled.
 export const WANG_TOP_RIGHT = 1
 export const WANG_BOTTOM_RIGHT = 3
 export const WANG_BOTTOM_LEFT = 5
@@ -1122,15 +1123,15 @@ export function addWangSet(name) {
   if (!tileset) return
   withUndoSnapshot(() => {
     if (!tileset.wangsets) tileset.wangsets = []
-    tileset.wangsets.push({name: name || 'Terreno', type: 'corner', tile: -1, colors: [], wangtiles: []})
+    tileset.wangsets.push({name: name || strings.tilesetPalette.defaultTerrainSetName, type: 'corner', tile: -1, colors: [], wangtiles: []})
     editor.activeWangSetIndex = tileset.wangsets.length - 1
   })
 }
 
 // removeWangSet borra el WangSet entero (no hay borrado de un color suelto:
-// como los colores se referencian por posición en wangset.colors, sacar uno
-// del medio correría los índices de todos los wangtiles que ya los usan y
-// los dejaría mal armados -- recorte explícito, igual que el resto de esta
+// como los colores se referencian por posicion en wangset.colors, sacar uno
+// del medio correria los indices de todos los wangtiles que ya los usan y
+// los dejaria mal armados -- recorte explicito, igual que el resto de esta
 // feature; para empezar de nuevo se borra el set entero).
 export function removeWangSet(index) {
   const tileset = activeTileset()?.tileset
@@ -1151,9 +1152,9 @@ export function addWangColor(name, color) {
   })
 }
 
-// cycleTerrainCorner avanza la asignación de una esquina de un tile al
-// siguiente color definido (y de ahí a "sin asignar", dando la vuelta): es
-// la interacción del overlay 2x2 en modo "Definir terreno" de
+// cycleTerrainCorner avanza la asignacion de una esquina de un tile al
+// siguiente color definido (y de ahi a "sin asignar", dando la vuelta): es
+// la interaccion del overlay 2x2 en modo "Definir terreno" de
 // TilesetPalette.vue. corner es uno de WANG_TOP_LEFT/TOP_RIGHT/BOTTOM_LEFT/
 // BOTTOM_RIGHT.
 export function cycleTerrainCorner(localId, corner) {
@@ -1178,16 +1179,16 @@ export function wangCornersForLocalTile(set, localId) {
   return {tl: wt.wangid[WANG_TOP_LEFT], tr: wt.wangid[WANG_TOP_RIGHT], br: wt.wangid[WANG_BOTTOM_RIGHT], bl: wt.wangid[WANG_BOTTOM_LEFT]}
 }
 
-// resolveTerrainGid calcula qué gid pintar en una celda con la herramienta
+// resolveTerrainGid calcula que gid pintar en una celda con la herramienta
 // 'terrain': las 4 esquinas de la celda arrancan en el color elegido para
 // pintar, pero donde ya hay un vecino ORTOGONAL (no diagonal -- recorte
-// explícito de alcance, no se concilian las 4 esquinas compartidas con
+// explicito de alcance, no se concilian las 4 esquinas compartidas con
 // vecinos en diagonal) con un wangtile ya resuelto en este mismo WangSet, la
 // esquina compartida tiene que coincidir con la de ese vecino en vez de usar
-// el color elegido. Con el patrón de 4 esquinas ya armado, busca entre los
+// el color elegido. Con el patron de 4 esquinas ya armado, busca entre los
 // wangtiles definidos uno que calce exacto; con empate elige uno al azar
 // (variedad visual, en vez del sistema de probabilidad real de Tiled); si
-// ninguno calza, no pinta nada en esa celda (recorte explícito, no bug).
+// ninguno calza, no pinta nada en esa celda (recorte explicito, no bug).
 export function resolveTerrainGid(layer, index) {
   const set = activeWangSet()
   if (!set || !set.colors.length || !editor.paintTerrainColorIndex) return null

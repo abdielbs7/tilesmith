@@ -30,6 +30,7 @@ import {
 } from '../store/editor'
 import AddTilesetDialog from './AddTilesetDialog.vue'
 import TileCollisionDialog from './TileCollisionDialog.vue'
+import {strings} from '../strings'
 
 const canvasRef = ref(null)
 const showAddTilesetDialog = ref(false)
@@ -48,18 +49,18 @@ const selectedLocalId = computed(() => editor.selectedGid - firstGid.value)
 const selectedFrames = computed(() => tileAnimation(selectedLocalId.value))
 const selectedCollisionCount = computed(() => tileCollisionObjects(selectedLocalId.value).length)
 
-// --- Terrain Sets (solo en modo imagen única: el asset real que motivó esto
-// es justamente un tileset de transición de piso de una sola imagen; una
-// colección de imágenes sueltas, pensada para objetos como edificios, no
-// tiene el mismo sentido acá -- recorte explícito de alcance). -------------
+// --- Terrain Sets (solo en modo imagen unica: el asset real que motivo esto
+// es justamente un tileset de transicion de piso de una sola imagen; una
+// coleccion de imagenes sueltas, pensada para objetos como edificios, no
+// tiene el mismo sentido aca -- recorte explicito de alcance). -------------
 const wangSet = computed(() => activeWangSet())
 const wangSetOptions = computed(() => (tileset.value?.wangsets ?? []).map((w, i) => ({label: w.name, value: i})))
 const selectedCorners = computed(() => {
   if (!wangSet.value) return {tl: 0, tr: 0, bl: 0, br: 0}
   return wangCornersForLocalTile(wangSet.value, selectedLocalId.value) ?? {tl: 0, tr: 0, bl: 0, br: 0}
 })
-// La celda ya está pintada por el <canvas> de abajo con el mismo paletteZoom;
-// este overlay solo tiene que calcar su posición y tamaño en px de pantalla.
+// La celda ya esta pintada por el <canvas> de abajo con el mismo paletteZoom;
+// este overlay solo tiene que calcar su posicion y tamano en px de pantalla.
 const selectedCellStyle = computed(() => {
   if (!tileset.value || selectedLocalId.value < 0 || selectedLocalId.value >= tileset.value.tilecount) {
     return {display: 'none'}
@@ -91,8 +92,8 @@ function onRemoveWangSet() {
   removeWangSet(editor.activeWangSetIndex)
 }
 
-// Tileset de colección: una imagen por tile (ej. edificios), en vez de una
-// grilla recortada de una sola imagen compartida. Se muestra como galería.
+// Tileset de coleccion: una imagen por tile (ej. edificios), en vez de una
+// grilla recortada de una sola imagen compartida. Se muestra como galeria.
 const isCollection = computed(() => !tileset.value?.image)
 const thumbSize = computed(() => 32 * editor.paletteZoom)
 
@@ -104,9 +105,9 @@ function onTabChange(value) {
   setActiveTilesetIndex(Number(value))
 }
 
-// Como con el canvas del mapa: el buffer de píxeles del canvas queda en su
-// tamaño nativo (para que drawImage sea nítido) y solo se escala su tamaño
-// en CSS, así el pixel-art se ve en bloques claros al acercar, no borroso
+// Como con el canvas del mapa: el buffer de pixeles del canvas queda en su
+// tamano nativo (para que drawImage sea nitido) y solo se escala su tamano
+// en CSS, asi el pixel-art se ve en bloques claros al acercar, no borroso
 // como una foto ampliada.
 const displayStyle = computed(() => {
   if (!tileset.value) return {}
@@ -184,12 +185,12 @@ function onClick(ev) {
   draw()
 }
 
-// flush: 'post' es necesario (no el default 'pre'): el <canvas> recién
+// flush: 'post' es necesario (no el default 'pre'): el <canvas> recien
 // existe en el DOM cuando se carga el primer tileset del mapa o se cambia
-// a/desde una pestaña de colección (antes de eso ni aparece, por el v-if de
+// a/desde una pestaña de coleccion (antes de eso ni aparece, por el v-if de
 // arriba). Con el timing por defecto este callback corre ANTES de que Vue
-// cree ese elemento, canvasRef.value todavía es null, y draw() no dibuja
-// nada hasta el próximo click (que sí llama a draw() con el canvas ya
+// cree ese elemento, canvasRef.value todavia es null, y draw() no dibuja
+// nada hasta el proximo click (que si llama a draw() con el canvas ya
 // montado) — exactamente el bug reportado.
 onMounted(draw)
 watch(() => bundle.value?.tilesetImageDataUrl, draw, {flush: 'post'})
@@ -198,17 +199,17 @@ watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
 
 <template>
   <div class="palette" @wheel="onWheel">
-    <p v-if="!editor.tilesets.length" class="empty">Sin tileset cargado</p>
+    <p v-if="!editor.tilesets.length" class="empty">{{ strings.tilesetPalette.empty }}</p>
     <template v-else>
       <div class="tabs-row">
         <Tabs :value="editor.activeTilesetIndex" @update:value="onTabChange" scrollable class="tileset-tabs">
           <TabList>
             <Tab v-for="(b, index) in editor.tilesets" :key="index" :value="index">
-              {{ b.tileset.name || `Tileset ${index + 1}` }}
+              {{ b.tileset.name || strings.tilesetPalette.tabFallback(index + 1) }}
             </Tab>
           </TabList>
         </Tabs>
-        <Button icon="pi pi-plus" label="Agregar" text size="small" title="Agregar otro tileset a este mapa" @click="showAddTilesetDialog = true"/>
+        <Button icon="pi pi-plus" :label="strings.tilesetPalette.addTileset" text size="small" :title="strings.tilesetPalette.addTilesetTitle" @click="showAddTilesetDialog = true"/>
       </div>
 
       <div class="palette-body">
@@ -219,22 +220,22 @@ watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
               class="gallery-item"
               :class="{selected: tile.id === selectedLocalId}"
               :style="{width: thumbSize + 'px', height: thumbSize + 'px'}"
-              :title="`tile #${tile.id}`"
+              :title="strings.tilesetPalette.tileTitle(tile.id)"
               @click="selectTile(tile.id)"
           >
-            <img :src="bundle.tileImageUrls?.[String(tile.id)]" :alt="`tile ${tile.id}`"/>
+            <img :src="bundle.tileImageUrls?.[String(tile.id)]" :alt="strings.tilesetPalette.tileAlt(tile.id)"/>
           </div>
         </div>
         <div v-else class="canvas-stack">
           <canvas ref="canvasRef" :style="displayStyle" @click="onClick"></canvas>
           <div v-if="editor.terrainEditMode && wangSet" class="terrain-overlay" :style="selectedCellStyle">
-            <div class="tq" :style="{background: cornerBg(selectedCorners.tl)}" title="Esquina superior-izquierda"
+            <div class="tq" :style="{background: cornerBg(selectedCorners.tl)}" :title="strings.tilesetPalette.cornerTopLeft"
                  @click.stop="cycleTerrainCorner(selectedLocalId, WANG_TOP_LEFT)"></div>
-            <div class="tq" :style="{background: cornerBg(selectedCorners.tr)}" title="Esquina superior-derecha"
+            <div class="tq" :style="{background: cornerBg(selectedCorners.tr)}" :title="strings.tilesetPalette.cornerTopRight"
                  @click.stop="cycleTerrainCorner(selectedLocalId, WANG_TOP_RIGHT)"></div>
-            <div class="tq" :style="{background: cornerBg(selectedCorners.bl)}" title="Esquina inferior-izquierda"
+            <div class="tq" :style="{background: cornerBg(selectedCorners.bl)}" :title="strings.tilesetPalette.cornerBottomLeft"
                  @click.stop="cycleTerrainCorner(selectedLocalId, WANG_BOTTOM_LEFT)"></div>
-            <div class="tq" :style="{background: cornerBg(selectedCorners.br)}" title="Esquina inferior-derecha"
+            <div class="tq" :style="{background: cornerBg(selectedCorners.br)}" :title="strings.tilesetPalette.cornerBottomRight"
                  @click.stop="cycleTerrainCorner(selectedLocalId, WANG_BOTTOM_RIGHT)"></div>
           </div>
         </div>
@@ -243,12 +244,12 @@ watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
           <div class="terrain-bar">
             <Select
                 v-model="editor.activeWangSetIndex" :options="wangSetOptions" optionLabel="label" optionValue="value"
-                placeholder="Sin Terrain Set" size="small" style="flex: 1; min-width: 0"
+                :placeholder="strings.tilesetPalette.noTerrainSet" size="small" style="flex: 1; min-width: 0"
             />
-            <Button icon="pi pi-plus" text size="small" title="Nuevo Terrain Set" @click="addWangSet()"/>
-            <Button icon="pi pi-trash" text size="small" :disabled="!wangSet" title="Borrar este Terrain Set" @click="onRemoveWangSet"/>
+            <Button icon="pi pi-plus" text size="small" :title="strings.tilesetPalette.newTerrainSet" @click="addWangSet()"/>
+            <Button icon="pi pi-trash" text size="small" :disabled="!wangSet" :title="strings.tilesetPalette.removeTerrainSet" @click="onRemoveWangSet"/>
             <Button :text="!editor.terrainEditMode" size="small" icon="pi pi-th-large" :disabled="!wangSet"
-                    title="Mostrar overlay de esquinas sobre el tile seleccionado, para asignarle terreno"
+                    :title="strings.tilesetPalette.defineTerrainTitle"
                     @click="editor.terrainEditMode = !editor.terrainEditMode"/>
           </div>
           <div v-if="wangSet" class="colors-row">
@@ -260,37 +261,36 @@ watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
             >
               <span class="swatch" :style="{background: c.color}"></span>{{ c.name }}
             </button>
-            <Button icon="pi pi-plus" text size="small" title="Agregar color de terreno" @click="showAddColorForm = !showAddColorForm"/>
+            <Button icon="pi pi-plus" text size="small" :title="strings.tilesetPalette.addTerrainColor" @click="showAddColorForm = !showAddColorForm"/>
           </div>
           <div v-if="wangSet && showAddColorForm" class="add-color-row">
-            <InputText v-model="newColorName" size="small" placeholder="nombre (ej. pasto)" style="flex: 1; min-width: 0"/>
+            <InputText v-model="newColorName" size="small" :placeholder="strings.tilesetPalette.colorNamePlaceholder" style="flex: 1; min-width: 0"/>
             <input type="color" v-model="newColorHex"/>
-            <Button icon="pi pi-check" text size="small" title="Agregar" @click="confirmAddColor"/>
+            <Button icon="pi pi-check" text size="small" :title="strings.tilesetPalette.addColor" @click="confirmAddColor"/>
           </div>
           <p v-if="editor.terrainEditMode && wangSet" class="hint">
-            Click en una esquina del tile elegido arriba para ciclar entre los colores de terreno definidos
-            (acercá con Ctrl+rueda para más precisión).
+            {{ strings.tilesetPalette.terrainHint }}
           </p>
         </div>
 
         <div class="anim-editor">
           <div class="anim-header">
-            <span>Animación del tile #{{ selectedLocalId }}</span>
-            <Button icon="pi pi-plus" text size="small" title="Agregar cuadro" @click="addAnimationFrame(selectedLocalId)"/>
+            <span>{{ strings.tilesetPalette.animationHeader(selectedLocalId) }}</span>
+            <Button icon="pi pi-plus" text size="small" :title="strings.tilesetPalette.addFrame" @click="addAnimationFrame(selectedLocalId)"/>
           </div>
           <div v-for="(frame, index) in selectedFrames" :key="index" class="anim-row">
             <span class="anim-label">#{{ index + 1 }}</span>
             <InputNumber v-model="frame.tileid" size="small" :min="0" :max="tileset.tilecount - 1"
-                         title="Qué tile local mostrar en este cuadro" showButtons fluid/>
-            <InputNumber v-model="frame.duration" size="small" :min="10" suffix=" ms" title="Duración del cuadro" fluid/>
+                         :title="strings.tilesetPalette.frameTileTitle" showButtons fluid/>
+            <InputNumber v-model="frame.duration" size="small" :min="10" suffix=" ms" :title="strings.tilesetPalette.frameDurationTitle" fluid/>
             <Button icon="pi pi-trash" text size="small" @click="removeAnimationFrame(selectedLocalId, index)"/>
           </div>
-          <p v-if="!selectedFrames.length" class="empty small">Tile fijo, sin animación</p>
+          <p v-if="!selectedFrames.length" class="empty small">{{ strings.tilesetPalette.noAnimation }}</p>
         </div>
 
         <div class="collision-editor">
-          <span>{{ selectedCollisionCount ? `${selectedCollisionCount} forma(s) de colisión` : 'Sin colisión' }}</span>
-          <Button label="Editar colisión" icon="pi pi-stop" text size="small" @click="showCollisionDialog = true"/>
+          <span>{{ selectedCollisionCount ? strings.tilesetPalette.collisionCount(selectedCollisionCount) : strings.tilesetPalette.noCollision }}</span>
+          <Button :label="strings.tilesetPalette.editCollision" icon="pi pi-stop" text size="small" @click="showCollisionDialog = true"/>
         </div>
       </div>
     </template>
@@ -305,9 +305,9 @@ watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
   height: 100%;
 }
 
-/* El padding va acá, no en .palette: así .tabs-row puede quedar pegada
-   arriba del todo (ver más abajo) sin dejar hueco y sin necesitar márgenes
-   negativos para cancelarlo (esa combinación con position:sticky resultó
+/* El padding va aca, no en .palette: asi .tabs-row puede quedar pegada
+   arriba del todo (ver mas abajo) sin dejar hueco y sin necesitar margenes
+   negativos para cancelarlo (esa combinacion con position:sticky resulto
    poco confiable). */
 .palette-body {
   padding: 0 0.5rem 0.5rem;
@@ -318,15 +318,15 @@ watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
   cursor: crosshair;
 }
 
-/* Fija (sticky) en vez de scrollear junto con la galería/grilla de abajo:
+/* Fija (sticky) en vez de scrollear junto con la galeria/grilla de abajo:
    son las pestañas del panel, tienen que quedar siempre a la vista mientras
    se recorre el contenido, no desaparecer arrastradas por el scroll. Como
    .palette (su contenedor con scroll) no tiene padding propio, esto queda
-   pegado justo arriba del todo sin ningún hueco. El fondo es necesario
+   pegado justo arriba del todo sin ningun hueco. El fondo es necesario
    porque sticky no deja de estar "dentro" del documento: sin uno opaco, el
-   contenido que pasa por debajo se vería a través. Hace falta "top" Y "left":
+   contenido que pasa por debajo se veria a traves. Hace falta "top" Y "left":
    .palette scrollea en las dos direcciones (el tileset de abajo suele ser
-   más ancho que el panel), y sticky solo fija el eje que se le indica —
+   mas ancho que el panel), y sticky solo fija el eje que se le indica —
    con solo "top" quedaba fija verticalmente pero se arrastraba de lado al
    hacer scroll horizontal (bug reportado). */
 .tabs-row {
