@@ -162,6 +162,7 @@ export const strings = {
     removeTerrainSet: 'Remove this Terrain Set',
     defineTerrainTitle: 'Show the corner overlay on the selected tile, to assign it terrain',
     addTerrainColor: 'Add terrain color',
+    removeTerrainColor: 'Remove this color',
     colorNamePlaceholder: 'name (e.g. grass)',
     addColor: 'Add',
     terrainHint: 'Click a corner of the tile selected above to cycle through the defined terrain colors (zoom in with Ctrl+wheel for more precision).',

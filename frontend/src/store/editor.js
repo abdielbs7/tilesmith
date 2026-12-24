@@ -1179,6 +1179,33 @@ export function addWangColor(name, color) {
   })
 }
 
+// removeWangColor si saca un color suelto del medio de la lista (a
+// diferencia de removeWangSet, que borra todo el set): como los wangtiles
+// ya puestos referencian un color por POSICION (1 + indice en set.colors,
+// ver el comentario grande mas arriba), sacar uno implica reindexar todos
+// los wangtiles -- el color borrado pasa a "sin asignar" (0) en cualquier
+// esquina que lo tuviera, y los colores que estaban despues bajan un indice.
+// Despues se podan los wangtiles que hayan quedado sin ninguna esquina
+// asignada (mismo criterio que ya usa cycleTerrainCorner).
+export function removeWangColor(colorIndex) {
+  const set = activeWangSet()
+  if (!set?.colors?.[colorIndex]) return
+  const removedValue = colorIndex + 1
+  withUndoSnapshot(() => {
+    set.colors.splice(colorIndex, 1)
+    set.wangtiles.forEach((wt) => {
+      wt.wangid = wt.wangid.map((v) => {
+        if (v === removedValue) return 0
+        if (v > removedValue) return v - 1
+        return v
+      })
+    })
+    set.wangtiles = set.wangtiles.filter((wt) => !wt.wangid.every((v) => v === 0))
+    if (editor.paintTerrainColorIndex === removedValue) editor.paintTerrainColorIndex = 0
+    else if (editor.paintTerrainColorIndex > removedValue) editor.paintTerrainColorIndex -= 1
+  })
+}
+
 // cycleTerrainCorner avanza la asignacion de una esquina de un tile al
 // siguiente color definido (y de ahi a "sin asignar", dando la vuelta): es
 // la interaccion del overlay 2x2 en modo "Definir terreno" de
@@ -1208,14 +1235,19 @@ export function wangCornersForLocalTile(set, localId) {
 
 // resolveTerrainGid calcula que gid pintar en una celda con la herramienta
 // 'terrain': las 4 esquinas de la celda arrancan en el color elegido para
-// pintar, pero donde ya hay un vecino ORTOGONAL (no diagonal -- recorte
-// explicito de alcance, no se concilian las 4 esquinas compartidas con
-// vecinos en diagonal) con un wangtile ya resuelto en este mismo WangSet, la
-// esquina compartida tiene que coincidir con la de ese vecino en vez de usar
-// el color elegido. Con el patron de 4 esquinas ya armado, busca entre los
-// wangtiles definidos uno que calce exacto; con empate elige uno al azar
-// (variedad visual, en vez del sistema de probabilidad real de Tiled); si
-// ninguno calza, no pinta nada en esa celda (recorte explicito, no bug).
+// pintar, pero donde ya hay un vecino (ortogonal O diagonal) con un wangtile
+// ya resuelto en este mismo WangSet, la esquina compartida tiene que
+// coincidir con la de ese vecino en vez de usar el color elegido. Un vecino
+// ortogonal comparte 2 esquinas (todo un lado), uno diagonal comparte una
+// sola (un unico punto) -- por eso los diagonales se aplican primero y los
+// ortogonales despues, asi un ortogonal siempre pisa a un diagonal si los
+// dos quieren poner algo distinto en la misma esquina (mas peso al vecino
+// que comparte mas borde; igual de todos modos la mayoria de las veces van
+// a coincidir, salvo justo en el limite entre dos terrenos distintos). Con
+// el patron de 4 esquinas ya armado, busca entre los wangtiles definidos uno
+// que calce exacto; con empate elige uno al azar (variedad visual, en vez
+// del sistema de probabilidad real de Tiled); si ninguno calza, no pinta
+// nada en esa celda (recorte explicito, no bug).
 export function resolveTerrainGid(layer, index) {
   const set = activeWangSet()
   if (!set || !set.colors.length || !editor.paintTerrainColorIndex) return null
@@ -1236,6 +1268,16 @@ export function resolveTerrainGid(layer, index) {
 
   const color = editor.paintTerrainColorIndex
   const want = {tl: color, tr: color, bl: color, br: color}
+
+  const topLeft = neighborCorners(row - 1, col - 1)
+  if (topLeft) want.tl = topLeft.br
+  const topRight = neighborCorners(row - 1, col + 1)
+  if (topRight) want.tr = topRight.bl
+  const bottomLeft = neighborCorners(row + 1, col - 1)
+  if (bottomLeft) want.bl = bottomLeft.tr
+  const bottomRight = neighborCorners(row + 1, col + 1)
+  if (bottomRight) want.br = bottomRight.tl
+
   const left = neighborCorners(row, col - 1)
   if (left) {
     want.tl = left.tr

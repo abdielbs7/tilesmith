@@ -21,6 +21,7 @@ import {
   addWangSet,
   removeWangSet,
   addWangColor,
+  removeWangColor,
   cycleTerrainCorner,
   wangCornersForLocalTile,
   WANG_TOP_LEFT,
@@ -260,6 +261,7 @@ watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
                 @click="editor.paintTerrainColorIndex = i + 1"
             >
               <span class="swatch" :style="{background: c.color}"></span>{{ c.name }}
+              <i class="pi pi-times remove-color" :title="strings.tilesetPalette.removeTerrainColor" @click.stop="removeWangColor(i)"></i>
             </button>
             <Button icon="pi pi-plus" text size="small" :title="strings.tilesetPalette.addTerrainColor" @click="showAddColorForm = !showAddColorForm"/>
           </div>
@@ -490,6 +492,15 @@ watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
 
 .color-chip.active {
   background: rgba(255, 255, 255, 0.15);
+}
+
+.color-chip .remove-color {
+  font-size: 0.65rem;
+  opacity: 0.5;
+}
+
+.color-chip .remove-color:hover {
+  opacity: 1;
 }
 
 .color-chip .swatch {
