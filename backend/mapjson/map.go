@@ -69,12 +69,12 @@ type ObjectText struct {
 	PixelSize int    `json:"pixelsize,omitempty"`
 }
 
-// Property es una propiedad personalizada tipada. Tiled permite bastantes
-// tipos mas (color, file, object, class); aca solo los basicos, que cubren
-// la enorme mayoria de usos reales.
+// Property es una propiedad personalizada tipada. Tiled permite un par de
+// tipos mas (object, class); aca no, son casos de uso bastante mas de nicho
+// que los 6 que si se soportan.
 type Property struct {
 	Name  string      `json:"name"`
-	Type  string      `json:"type"` // "string" | "int" | "float" | "bool"
+	Type  string      `json:"type"` // "string" | "int" | "float" | "bool" | "color" | "file"
 	Value interface{} `json:"value"`
 }
 

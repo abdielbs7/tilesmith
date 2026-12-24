@@ -10,6 +10,7 @@ import {
   PickMapSaveLocation,
   PickAutoMapRuleFile,
   ApplyAutoMap,
+  PickPropertyFile,
 } from '../../wailsjs/go/backend/App'
 import {strings} from '../strings'
 
@@ -1043,6 +1044,19 @@ export function addProperty() {
   withUndoSnapshot(() => {
     if (!owner.properties) owner.properties = []
     owner.properties.push({name: '', type: 'string', value: ''})
+  })
+}
+
+// pickPropertyFileValue abre el dialogo nativo para elegir el archivo de una
+// propiedad tipo "file" y, si se eligio algo, lo deja como el valor de esa
+// propiedad. Es una edicion completa de un solo paso (como agregar/sacar una
+// propiedad), asi que lleva su propio withUndoSnapshot en vez de depender
+// del bracketeo por foco/blur que usan los campos de texto/numero.
+export async function pickPropertyFileValue(prop) {
+  const path = await PickPropertyFile()
+  if (!path) return
+  withUndoSnapshot(() => {
+    prop.value = path
   })
 }
 
