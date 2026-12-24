@@ -1,0 +1,275 @@
+<script setup>
+import {computed, ref, toRaw, watch} from 'vue'
+import Dialog from 'primevue/dialog'
+import Button from 'primevue/button'
+import SelectButton from 'primevue/selectbutton'
+import {editor, activeTileset, tileCollisionObjects, setTileCollisionObjects} from '../store/editor'
+
+const visible = defineModel('visible', {default: false})
+
+// Tamaño fijo de ampliación: a la escala nativa del tile (16/32/64px, lo
+// normal) sería imposible dibujar una forma de colisión con precisión.
+const ZOOM = 8
+
+const bundle = computed(() => activeTileset())
+const tileset = computed(() => bundle.value?.tileset ?? null)
+const firstGid = computed(() => editor.mapData?.tilesets?.[editor.activeTilesetIndex]?.firstgid ?? 1)
+const localId = computed(() => editor.selectedGid - firstGid.value)
+const isCollection = computed(() => !tileset.value?.image)
+
+// En modo colección cada tile tiene su propio ancho/alto de imagen (ej. un
+// edificio más grande que la grilla); en modo imagen única todos comparten
+// el tamaño de celda del tileset.
+const tileSize = computed(() => {
+  if (!tileset.value) return {w: 0, h: 0}
+  if (isCollection.value) {
+    const tile = tileset.value.tiles?.find((t) => t.id === localId.value)
+    return {w: tile?.imagewidth ?? 0, h: tile?.imageheight ?? 0}
+  }
+  return {w: tileset.value.tilewidth, h: tileset.value.tileheight}
+})
+
+const toolOptions = [
+  {value: 'select', icon: 'pi pi-arrows-alt', title: 'Seleccionar (click en una forma)'},
+  {value: 'rect', icon: 'pi pi-stop', title: 'Rectángulo (arrastrar)'},
+  {value: 'ellipse', icon: 'pi pi-circle', title: 'Elipse (arrastrar)'},
+  {value: 'point', icon: 'pi pi-map-marker', title: 'Punto (click)'},
+]
+const tool = ref('rect')
+
+const canvasRef = ref(null)
+// Copia de trabajo en píxeles del tile (sin el factor ZOOM); no toca
+// editor.mapData hasta "Guardar", así que cancelar de verdad descarta todo.
+const shapes = ref([])
+const selectedIndex = ref(null)
+let bgImage = null
+let dragStart = null
+let previewShape = null
+
+watch(visible, (open) => {
+  if (!open) return
+  shapes.value = structuredClone(toRaw(tileCollisionObjects(localId.value)))
+  selectedIndex.value = null
+  tool.value = 'rect'
+  loadBackground()
+})
+
+// flush:'post' por la misma razón que en TilesetPalette.vue: el <canvas> de
+// este diálogo recién existe en el DOM una vez que Vue procesa el v-if de
+// PrimeVue Dialog para mostrar su contenido, no antes.
+watch(visible, () => render(), {flush: 'post'})
+
+function loadBackground() {
+  if (!tileset.value) return
+  const img = new Image()
+  img.onload = () => {
+    bgImage = img
+    render()
+  }
+  img.src = isCollection.value ? bundle.value.tileImageUrls?.[String(localId.value)] : bundle.value.tilesetImageDataUrl
+}
+
+function render() {
+  const canvas = canvasRef.value
+  if (!canvas || !tileset.value) return
+  const {w, h} = tileSize.value
+  if (!w || !h) return
+  canvas.width = w * ZOOM
+  canvas.height = h * ZOOM
+  const ctx = canvas.getContext('2d')
+  ctx.imageSmoothingEnabled = false
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  if (bgImage) {
+    if (isCollection.value) {
+      ctx.drawImage(bgImage, 0, 0, w * ZOOM, h * ZOOM)
+    } else {
+      const columns = tileset.value.columns
+      const col = localId.value % columns
+      const row = Math.floor(localId.value / columns)
+      ctx.drawImage(bgImage, col * w, row * h, w, h, 0, 0, w * ZOOM, h * ZOOM)
+    }
+  }
+  shapes.value.forEach((obj, index) => drawShape(ctx, obj, index === selectedIndex.value, false))
+  if (previewShape) drawShape(ctx, previewShape, false, true)
+}
+
+function drawShape(ctx, obj, selected, preview) {
+  ctx.lineWidth = selected ? 3 : 2
+  ctx.strokeStyle = selected ? '#ffcc00' : '#5B8DEF'
+  ctx.fillStyle = preview ? 'rgba(91,141,239,0.3)' : 'rgba(91,141,239,0.18)'
+  if (obj.point) {
+    ctx.beginPath()
+    ctx.arc(obj.x * ZOOM, obj.y * ZOOM, 4, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+    return
+  }
+  const x = obj.x * ZOOM
+  const y = obj.y * ZOOM
+  const w = obj.width * ZOOM
+  const h = obj.height * ZOOM
+  if (obj.ellipse) {
+    ctx.beginPath()
+    ctx.ellipse(x + w / 2, y + h / 2, Math.abs(w) / 2, Math.abs(h) / 2, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+    return
+  }
+  ctx.fillRect(x, y, w, h)
+  ctx.strokeRect(x, y, w, h)
+}
+
+function toTilePoint(ev) {
+  const canvas = canvasRef.value
+  const rect = canvas.getBoundingClientRect()
+  const scaleX = canvas.width / rect.width
+  const scaleY = canvas.height / rect.height
+  return {
+    x: ((ev.clientX - rect.left) * scaleX) / ZOOM,
+    y: ((ev.clientY - rect.top) * scaleY) / ZOOM,
+  }
+}
+
+function hitTest(x, y) {
+  for (let i = shapes.value.length - 1; i >= 0; i--) {
+    const obj = shapes.value[i]
+    if (obj.point) {
+      if (Math.hypot(obj.x - x, obj.y - y) <= 4 / ZOOM) return i
+      continue
+    }
+    if (obj.ellipse) {
+      const cx = obj.x + obj.width / 2
+      const cy = obj.y + obj.height / 2
+      const rx = Math.abs(obj.width) / 2 || 0.0001
+      const ry = Math.abs(obj.height) / 2 || 0.0001
+      if (((x - cx) ** 2) / (rx * rx) + ((y - cy) ** 2) / (ry * ry) <= 1) return i
+      continue
+    }
+    const x0 = Math.min(obj.x, obj.x + obj.width)
+    const x1 = Math.max(obj.x, obj.x + obj.width)
+    const y0 = Math.min(obj.y, obj.y + obj.height)
+    const y1 = Math.max(obj.y, obj.y + obj.height)
+    if (x >= x0 && x <= x1 && y >= y0 && y <= y1) return i
+  }
+  return -1
+}
+
+function onMouseDown(ev) {
+  const {x, y} = toTilePoint(ev)
+  if (tool.value === 'select') {
+    selectedIndex.value = hitTest(x, y)
+    render()
+    return
+  }
+  if (tool.value === 'point') {
+    shapes.value.push({x, y, point: true})
+    render()
+    return
+  }
+  dragStart = {x, y}
+}
+
+function onMouseMove(ev) {
+  if (!dragStart) return
+  const {x, y} = toTilePoint(ev)
+  previewShape = {
+    x: Math.min(dragStart.x, x),
+    y: Math.min(dragStart.y, y),
+    width: Math.abs(x - dragStart.x),
+    height: Math.abs(y - dragStart.y),
+    ellipse: tool.value === 'ellipse',
+  }
+  render()
+}
+
+function onMouseUp() {
+  if (!dragStart) return
+  if (previewShape && previewShape.width >= 1 && previewShape.height >= 1) {
+    shapes.value.push(previewShape)
+  }
+  dragStart = null
+  previewShape = null
+  render()
+}
+
+function deleteSelected() {
+  if (selectedIndex.value === null) return
+  shapes.value.splice(selectedIndex.value, 1)
+  selectedIndex.value = null
+  render()
+}
+
+function clearAll() {
+  shapes.value = []
+  selectedIndex.value = null
+  render()
+}
+
+function onSave() {
+  setTileCollisionObjects(localId.value, shapes.value)
+  visible.value = false
+}
+</script>
+
+<template>
+  <Dialog v-model:visible="visible" header="Colisión del tile" modal :style="{width: '32rem'}">
+    <template v-if="tileset">
+      <p class="hint">
+        Define la forma de colisión de este tile (#{{ localId }}). No se dibuja en el mapa: es solo
+        carga de datos para que el juego que use este mapa la lea.
+      </p>
+      <div class="toolbar">
+        <SelectButton v-model="tool" :options="toolOptions" optionValue="value" :allowEmpty="false">
+          <template #option="{option}">
+            <i :class="option.icon" :title="option.title"></i>
+          </template>
+        </SelectButton>
+        <Button icon="pi pi-trash" text size="small" :disabled="selectedIndex === null"
+                title="Borrar la forma seleccionada" @click="deleteSelected"/>
+        <Button label="Borrar todo" text size="small" :disabled="!shapes.length" @click="clearAll"/>
+      </div>
+      <div class="canvas-wrap">
+        <canvas
+            ref="canvasRef"
+            @mousedown="onMouseDown"
+            @mousemove="onMouseMove"
+            @mouseup="onMouseUp"
+            @mouseleave="onMouseUp"
+        ></canvas>
+      </div>
+      <p v-if="!shapes.length" class="hint">Sin formas de colisión todavía.</p>
+    </template>
+    <template #footer>
+      <Button label="Cancelar" text @click="visible = false"/>
+      <Button label="Guardar" @click="onSave"/>
+    </template>
+  </Dialog>
+</template>
+
+<style scoped>
+.hint {
+  margin: 0 0 0.75rem;
+  font-size: 0.82rem;
+  opacity: 0.7;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+
+.canvas-wrap {
+  display: flex;
+  justify-content: center;
+  background: repeating-conic-gradient(rgba(255, 255, 255, 0.06) 0% 25%, transparent 0% 50%) 50% / 16px 16px;
+  padding: 0.5rem;
+  border-radius: 4px;
+}
+
+canvas {
+  image-rendering: pixelated;
+  cursor: crosshair;
+}
+</style>

@@ -1,0 +1,203 @@
+<script setup>
+import {computed} from 'vue'
+import InputText from 'primevue/inputtext'
+import InputNumber from 'primevue/inputnumber'
+import Select from 'primevue/select'
+import Checkbox from 'primevue/checkbox'
+import Button from 'primevue/button'
+import Slider from 'primevue/slider'
+import {
+  editor,
+  activeLayer,
+  propertiesOwner,
+  addProperty,
+  removeProperty,
+  beginSnapshotEdit,
+  endSnapshotEdit,
+} from '../store/editor'
+
+// Deshacer de las ediciones de valor (nombre, tipo/clase, propiedades, texto,
+// opacidad): un solo par de manejadores delegados en el contenedor en vez de
+// @focus/@blur campo por campo (focusin/focusout, a diferencia de focus/blur,
+// burbujean, así que uno solo alcanza para todos los inputs de adentro). Se
+// excluyen los botones porque agregar/sacar una propiedad ya tiene su propio
+// withUndoSnapshot — si no, el foco+blur del botón al hacer click generaría
+// una segunda entrada de historial duplicada para el mismo cambio.
+function onFocusIn(ev) {
+  if (ev.target.tagName === 'BUTTON') return
+  beginSnapshotEdit()
+}
+function onFocusOut(ev) {
+  if (ev.target.tagName === 'BUTTON') return
+  endSnapshotEdit()
+}
+
+const typeOptions = ['string', 'int', 'float', 'bool']
+
+const owner = computed(() => propertiesOwner())
+const isObject = computed(() => activeLayer()?.type === 'objectgroup' && editor.selectedObjectIndex !== null)
+
+const headerIcon = computed(() => {
+  if (!isObject.value) return 'pi pi-th-large'
+  if (owner.value?.text) return 'pi pi-align-left'
+  if (owner.value?.gid) return 'pi pi-images'
+  return 'pi pi-map-marker'
+})
+const headerLabel = computed(() => {
+  if (!isObject.value) return 'Capa'
+  if (owner.value?.text) return 'Objeto de texto'
+  if (owner.value?.gid) return 'Objeto-tile'
+  return 'Objeto'
+})
+
+const opacityPercent = computed({
+  get: () => Math.round((owner.value?.opacity ?? 1) * 100),
+  set: (value) => {
+    if (owner.value) owner.value.opacity = value / 100
+  },
+})
+
+function onTypeChange(prop) {
+  if (prop.type === 'bool') prop.value = false
+  else if (prop.type === 'int' || prop.type === 'float') prop.value = 0
+  else prop.value = ''
+}
+</script>
+
+<template>
+  <div class="properties-panel" @focusin="onFocusIn" @focusout="onFocusOut">
+    <p v-if="!owner" class="empty">Sin selección</p>
+    <template v-else>
+      <div class="header">
+        <i :class="headerIcon"></i>
+        <span>{{ headerLabel }}</span>
+      </div>
+
+      <div v-if="isObject" class="object-fields">
+        <label>Nombre</label>
+        <InputText v-model="owner.name" size="small" placeholder="(sin nombre)"/>
+        <label>Tipo/Clase</label>
+        <InputText v-model="owner.type" size="small" placeholder="ej. SpawnPoint"/>
+        <template v-if="owner.text">
+          <label>Texto</label>
+          <InputText v-model="owner.text.text" size="small" placeholder="Texto a mostrar"/>
+          <label>Color</label>
+          <input v-model="owner.text.color" type="color" class="color-input"/>
+          <label>Tamaño (px)</label>
+          <InputNumber v-model="owner.text.pixelsize" size="small" :min="1" fluid/>
+        </template>
+      </div>
+      <div v-else class="opacity-field">
+        <label>Opacidad: {{ opacityPercent }}%</label>
+        <Slider v-model="opacityPercent" :min="0" :max="100"/>
+      </div>
+
+      <div class="props-toolbar">
+        <span>Propiedades</span>
+        <Button icon="pi pi-plus" text size="small" title="Agregar propiedad" @click="addProperty"/>
+      </div>
+
+      <div v-for="(prop, index) in (owner.properties || [])" :key="index" class="prop-row">
+        <InputText v-model="prop.name" size="small" placeholder="nombre" class="prop-name"/>
+        <Select v-model="prop.type" :options="typeOptions" size="small" class="prop-type" @change="onTypeChange(prop)"/>
+        <InputText v-if="prop.type === 'string'" v-model="prop.value" size="small" class="prop-value"/>
+        <InputNumber v-else-if="prop.type === 'int'" v-model="prop.value" size="small" class="prop-value" :use-grouping="false" fluid/>
+        <InputNumber v-else-if="prop.type === 'float'" v-model="prop.value" size="small" class="prop-value"
+                     :min-fraction-digits="0" :max-fraction-digits="4" :use-grouping="false" fluid/>
+        <Checkbox v-else-if="prop.type === 'bool'" v-model="prop.value" binary class="prop-value"/>
+        <Button icon="pi pi-trash" text size="small" @click="removeProperty(index)"/>
+      </div>
+      <p v-if="!(owner.properties || []).length" class="empty small">Sin propiedades</p>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.properties-panel {
+  height: 100%;
+  overflow: auto;
+  padding: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  box-sizing: border-box;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.object-fields {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.4rem;
+  align-items: center;
+  font-size: 0.85rem;
+}
+
+.object-fields label {
+  opacity: 0.7;
+}
+
+.color-input {
+  width: 3rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  background: none;
+}
+
+.opacity-field {
+  font-size: 0.85rem;
+}
+
+.opacity-field label {
+  display: block;
+  opacity: 0.7;
+  margin-bottom: 0.5rem;
+}
+
+.props-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  opacity: 0.8;
+  margin-top: 0.25rem;
+}
+
+.prop-row {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+.prop-name {
+  width: 35%;
+}
+
+.prop-type {
+  width: 30%;
+}
+
+.prop-value {
+  flex: 1;
+  min-width: 0;
+}
+
+.empty {
+  opacity: 0.6;
+  padding: 1rem;
+  text-align: center;
+}
+
+.empty.small {
+  padding: 0.5rem;
+  font-size: 0.85rem;
+}
+</style>

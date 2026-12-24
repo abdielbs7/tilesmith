@@ -1,0 +1,171 @@
+<script setup>
+import {computed, nextTick, ref} from 'vue'
+import Tree from 'primevue/tree'
+import Button from 'primevue/button'
+import {
+  editor,
+  addTileLayer,
+  addObjectLayer,
+  removeLayer,
+  moveLayer,
+  toggleLayerVisibility,
+  toggleLayerLocked,
+  setActiveLayer,
+  beginSnapshotEdit,
+  endSnapshotEdit,
+} from '../store/editor'
+
+// Renombrar: doble click en el nombre lo cambia por un <input> nativo (no
+// InputText de PrimeVue, para poder enfocarlo con una ref de DOM directa en
+// vez de pelear con la instancia del componente). El historial se bracketea
+// igual que en PropertiesPanel/MapPropertiesDialog: begin al enfocar, end al
+// perder el foco.
+const editingIndex = ref(null)
+const renameInputEl = ref(null)
+
+function startRename(index) {
+  editingIndex.value = index
+  nextTick(() => {
+    renameInputEl.value?.focus()
+    renameInputEl.value?.select()
+  })
+}
+
+function stopRename() {
+  editingIndex.value = null
+}
+
+function onFocusIn(ev) {
+  if (ev.target.tagName === 'BUTTON') return
+  beginSnapshotEdit()
+}
+function onFocusOut(ev) {
+  if (ev.target.tagName === 'BUTTON') return
+  endSnapshotEdit()
+}
+
+// La capa en el índice 0 del mapa es el fondo (se dibuja primero). Acá se
+// lista al revés (como Photoshop/Tiled): la que se dibuja más arriba
+// (índice más alto) aparece primero en la lista, para que "Subir" mueva la
+// capa hacia arriba tanto en el dibujo como en esta lista.
+const nodes = computed(() => {
+  if (!editor.mapData) return []
+  return editor.mapData.layers
+      .map((layer, index) => ({key: String(index), label: layer.name}))
+      .reverse()
+})
+
+const selectionKeys = computed(() => ({[String(editor.activeLayerIndex)]: true}))
+
+function onNodeSelect(node) {
+  setActiveLayer(Number(node.key))
+}
+
+function layerAt(index) {
+  return editor.mapData.layers[index]
+}
+</script>
+
+<template>
+  <div class="layers-panel" @focusin="onFocusIn" @focusout="onFocusOut">
+    <div class="layers-toolbar">
+      <Button icon="pi pi-th-large" text size="small" @click="addTileLayer" title="Agregar capa de tiles"/>
+      <Button icon="pi pi-objects-column" text size="small" @click="addObjectLayer" title="Agregar capa de objetos"/>
+      <Button icon="pi pi-trash" text size="small" :disabled="editor.mapData?.layers.length <= 1"
+              @click="removeLayer(editor.activeLayerIndex)" title="Eliminar capa activa"/>
+      <Button icon="pi pi-arrow-up" text size="small" :disabled="editor.activeLayerIndex >= editor.mapData?.layers.length - 1"
+              @click="moveLayer(editor.activeLayerIndex, 1)" title="Subir (dibujar más arriba)"/>
+      <Button icon="pi pi-arrow-down" text size="small" :disabled="editor.activeLayerIndex <= 0"
+              @click="moveLayer(editor.activeLayerIndex, -1)" title="Bajar (dibujar más abajo)"/>
+    </div>
+    <Tree
+        :value="nodes"
+        selectionMode="single"
+        :selectionKeys="selectionKeys"
+        @node-select="onNodeSelect"
+    >
+      <template #default="{node}">
+        <span class="layer-row">
+          <i
+              class="pi"
+              :class="layerAt(Number(node.key)).visible ? 'pi-eye' : 'pi-eye-slash'"
+              @click.stop="toggleLayerVisibility(Number(node.key))"
+              title="Mostrar/ocultar capa"
+          ></i>
+          <i
+              class="pi"
+              :class="layerAt(Number(node.key)).locked ? 'pi-lock' : 'pi-lock-open'"
+              @click.stop="toggleLayerLocked(Number(node.key))"
+              title="Bloquear/desbloquear capa (bloqueada no se puede editar)"
+          ></i>
+          <i
+              class="pi type-icon"
+              :class="layerAt(Number(node.key)).type === 'objectgroup' ? 'pi-objects-column' : 'pi-th-large'"
+              :title="layerAt(Number(node.key)).type === 'objectgroup' ? 'Capa de objetos' : 'Capa de tiles'"
+          ></i>
+          <input
+              v-if="editingIndex === Number(node.key)"
+              ref="renameInputEl"
+              v-model="layerAt(Number(node.key)).name"
+              class="rename-input"
+              @click.stop
+              @keydown.enter="$event.target.blur()"
+              @keydown.escape="stopRename"
+              @blur="stopRename"
+          />
+          <span v-else @dblclick="startRename(Number(node.key))" title="Doble click para renombrar">{{ node.label }}</span>
+        </span>
+      </template>
+    </Tree>
+  </div>
+</template>
+
+<style scoped>
+.layers-panel {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.layers-toolbar {
+  display: flex;
+  gap: 0.1rem;
+  padding: 0.25rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  flex-shrink: 0;
+}
+
+.layer-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.layer-row .pi {
+  cursor: pointer;
+  opacity: 0.8;
+}
+
+.layer-row .type-icon {
+  cursor: default;
+  opacity: 0.5;
+  font-size: 0.85rem;
+}
+
+.rename-input {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 3px;
+  color: inherit;
+  font: inherit;
+  padding: 0 0.25rem;
+  min-width: 0;
+  flex: 1;
+}
+
+:deep(.p-tree) {
+  height: 100%;
+  border: none;
+  border-radius: 0;
+}
+</style>
