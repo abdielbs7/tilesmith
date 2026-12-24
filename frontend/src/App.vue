@@ -23,6 +23,7 @@ import {
   activeTileset,
   openMapFromDisk,
   saveMapToDisk,
+  saveMapAs,
   saveAllDocuments,
   switchToDocument,
   closeDocument,
@@ -116,6 +117,15 @@ async function onSave() {
   } catch (e) {
     notifyError(e)
     return false
+  }
+}
+
+async function onSaveAs() {
+  try {
+    const saved = await saveMapAs()
+    if (saved) toast.add({severity: 'success', summary: strings.app.mapSaved, life: 2000})
+  } catch (e) {
+    notifyError(e)
   }
 }
 
@@ -299,6 +309,7 @@ onUnmounted(() => {
         <Button :label="strings.app.newMap" icon="pi pi-plus" text @click="showNewMapDialog = true"/>
         <Button :label="strings.app.open" icon="pi pi-folder-open" text @click="onOpen"/>
         <Button :label="strings.app.save" icon="pi pi-save" text :disabled="!editor.mapData" @click="onSave"/>
+        <Button :label="strings.app.saveAs" icon="pi pi-copy" text :disabled="!editor.mapData" @click="onSaveAs"/>
         <Button :label="strings.app.saveAll" icon="pi pi-save" text :disabled="editor.documents.length < 2" @click="onSaveAll"/>
       </template>
     </Toolbar>

@@ -50,6 +50,7 @@ export const strings = {
     newMap: 'New map',
     open: 'Open',
     save: 'Save',
+    saveAs: 'Save as',
     saveAll: 'Save all',
     mapOpened: 'Map opened',
     mapSaved: 'Map saved',
