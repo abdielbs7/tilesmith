@@ -135,7 +135,7 @@ export const strings = {
     header: 'Tile collision',
     hint: (localId) => `Define this tile's collision shape (#${localId}). It isn't drawn on the map: it's just data for whatever game reads this map to use.`,
     tools: {
-      select: 'Select (click a shape)',
+      select: 'Select, move or resize (drag a shape, or its corner handles)',
       rect: 'Rectangle (drag)',
       ellipse: 'Ellipse (drag)',
       point: 'Point (click)',
