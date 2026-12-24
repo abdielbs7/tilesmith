@@ -327,27 +327,41 @@ export async function openMapFromDisk() {
   return true
 }
 
-// Si el mapa ya tiene un archivo conocido (se abrio de disco o ya se guardo
-// una vez), "Guardar" pisa ese mismo archivo directo, sin dialogo — recien
-// para un mapa nuevo que nunca se guardo hace falta preguntar donde.
-export async function saveMapToDisk() {
-  if (!editor.mapData) return false
-  if (editor.currentMapPath) {
-    await SaveMap(editor.currentMapPath, {
-      mapData: editor.mapData,
-      tilesets: editor.tilesets,
-    })
-    editor.dirty = false
-    return true
-  }
-  const path = await PickMapSaveLocation('mapa.json')
-  if (!path) return false
+async function saveMapToPath(path) {
   await SaveMap(path, {
     mapData: editor.mapData,
     tilesets: editor.tilesets,
   })
   editor.currentMapPath = path
   editor.dirty = false
+}
+
+// Si el mapa ya tiene un archivo conocido (se abrio de disco o ya se guardo
+// una vez), "Guardar" pisa ese mismo archivo directo, sin dialogo — recien
+// para un mapa nuevo que nunca se guardo hace falta preguntar donde.
+export async function saveMapToDisk() {
+  if (!editor.mapData) return false
+  if (editor.currentMapPath) {
+    await saveMapToPath(editor.currentMapPath)
+    return true
+  }
+  const path = await PickMapSaveLocation('mapa.json')
+  if (!path) return false
+  await saveMapToPath(path)
+  return true
+}
+
+// saveMapAs, a diferencia de saveMapToDisk, SIEMPRE pregunta donde guardar
+// (nunca pisa el archivo actual en silencio) — sugiere el nombre actual si
+// ya habia uno, para que elegir una carpeta/nombre distinto sea comodo. El
+// mapa activo pasa a apuntar al archivo nuevo (igual que "Guardar como" en
+// cualquier otro editor): guardados futuros van ahi, no al archivo viejo.
+export async function saveMapAs() {
+  if (!editor.mapData) return false
+  const suggestedName = editor.currentMapPath ? editor.currentMapPath.split('/').pop() : 'mapa.json'
+  const path = await PickMapSaveLocation(suggestedName)
+  if (!path) return false
+  await saveMapToPath(path)
   return true
 }
 
