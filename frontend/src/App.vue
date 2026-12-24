@@ -367,6 +367,56 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
+/* Dejar que flex-wrap decida solo donde cortar la barra (lo que habia antes)
+   es impredecible: con 3 items de ancho distinto, el corte puede caer entre
+   cualquier par y dejar huecos raros. Con order+flex-basis forzamos un corte
+   fijo: titulo y botones de archivo (1 y 2) siempre comparten la primera
+   fila -- quedan uno a cada punta, "normal" -- y las herramientas de pintar
+   (3, flex-basis:100%) nunca entran ahi, van solas a una segunda fila,
+   alineadas a la izquierda (justify-content:flex-start) como una barra
+   comun. flex-shrink:0 en start/end evita que el titulo se corte si alguna
+   vez quedan apretados en esa primera fila. */
+.toolbar :deep(.p-toolbar-start) {
+  order: 1;
+  flex-shrink: 0;
+}
+.toolbar :deep(.p-toolbar-end) {
+  order: 2;
+  flex-shrink: 0;
+}
+.toolbar :deep(.p-toolbar-center) {
+  order: 3;
+  flex-basis: 100%;
+  justify-content: flex-start;
+}
+
+/* El ancho real donde entra todo en una sola fila varia un poco segun como
+   renderice las fuentes/iconos cada maquina (medido ~1000px en un entorno,
+   pero se vio un caso real donde a ~1040px todavia no entraba comodo). Sin
+   flex-wrap:nowrap, cuando el contenido no entra por poco, el navegador
+   envuelve el ULTIMO elemento (archivo, order 3) solo a su propia fila --
+   se ve invertido/raro (herramientas arriba con el titulo, archivo solo
+   abajo) en vez del corte a 2 filas de mas arriba. Con nowrap forzado,
+   mientras no se cumpla esta media query todo se mantiene en una sola
+   fila sin importar si entra exacto o un poco justo -- nunca un corte a
+   medias. El ancho del corte ademas se subio con mas margen de seguridad
+   para no depender de un numero tan ajustado. A partir de aca se vuelve al
+   orden natural (titulo / herramientas / archivo): el propio space-between
+   del Toolbar deja las herramientas flotando en el medio, entre el titulo y
+   los botones de archivo, sin necesidad de forzar un centrado propio. */
+@media (min-width: 1200px) {
+  .toolbar {
+    flex-wrap: nowrap;
+  }
+  .toolbar :deep(.p-toolbar-center) {
+    order: 2;
+    flex-basis: auto;
+  }
+  .toolbar :deep(.p-toolbar-end) {
+    order: 3;
+  }
+}
+
 .logo {
   width: 28px;
   height: 28px;
