@@ -47,6 +47,54 @@ let bgImage = null
 let dragStart = null
 let previewShape = null
 
+// Mover/redimensionar una forma ya puesta, con la herramienta 'select':
+// dragMode null mientras no se esta arrastrando nada; 'move' arrastra toda
+// la forma; 'resize' arrastra una esquina puntual (dragHandle). dragOrigin y
+// dragShapeStart son el punto del mouse y la geometria de la forma al
+// EMPEZAR el arrastre -- todo delta se calcula contra ese snapshot fijo, no
+// acumulando frame a frame, para que no se vaya acumulando error de redondeo.
+let dragMode = null
+let dragHandle = null
+let dragOrigin = null
+let dragShapeStart = null
+const HANDLE_HIT_RADIUS = 6 / ZOOM
+
+function handlePositions(obj) {
+  return {
+    tl: {x: obj.x, y: obj.y},
+    tr: {x: obj.x + obj.width, y: obj.y},
+    bl: {x: obj.x, y: obj.y + obj.height},
+    br: {x: obj.x + obj.width, y: obj.y + obj.height},
+  }
+}
+
+function hitTestHandle(obj, x, y) {
+  for (const [name, pos] of Object.entries(handlePositions(obj))) {
+    if (Math.hypot(pos.x - x, pos.y - y) <= HANDLE_HIT_RADIUS) return name
+  }
+  return null
+}
+
+// Redimensiona desde una esquina: el lado opuesto al que se arrastra queda
+// fijo, el ancho/alto nuevo sale de la distancia a ese punto fijo. Si se
+// arrastra mas alla del punto opuesto, el rectangulo se da vuelta (cambia
+// cual esquina es el nuevo top-left) en vez de guardar ancho/alto negativo
+// -- mismo criterio que ya usa el dibujo de una forma nueva mas abajo.
+function applyResize(shape, start, handle, dx, dy) {
+  let left = start.x
+  let top = start.y
+  let right = start.x + start.width
+  let bottom = start.y + start.height
+  if (handle === 'tl') { left += dx; top += dy }
+  else if (handle === 'tr') { right += dx; top += dy }
+  else if (handle === 'bl') { left += dx; bottom += dy }
+  else if (handle === 'br') { right += dx; bottom += dy }
+  shape.x = Math.min(left, right)
+  shape.y = Math.min(top, bottom)
+  shape.width = Math.abs(right - left)
+  shape.height = Math.abs(bottom - top)
+}
+
 watch(visible, (open) => {
   if (!open) return
   shapes.value = structuredClone(toRaw(tileCollisionObjects(localId.value)))
@@ -90,8 +138,19 @@ function render() {
       ctx.drawImage(bgImage, col * w, row * h, w, h, 0, 0, w * ZOOM, h * ZOOM)
     }
   }
-  shapes.value.forEach((obj, index) => drawShape(ctx, obj, index === selectedIndex.value, false))
+  shapes.value.forEach((obj, index) => {
+    const selected = index === selectedIndex.value
+    drawShape(ctx, obj, selected, false)
+    if (selected && !obj.point) drawHandles(ctx, obj)
+  })
   if (previewShape) drawShape(ctx, previewShape, false, true)
+}
+
+function drawHandles(ctx, obj) {
+  ctx.fillStyle = '#ffcc00'
+  for (const pos of Object.values(handlePositions(obj))) {
+    ctx.fillRect(pos.x * ZOOM - 4, pos.y * ZOOM - 4, 8, 8)
+  }
 }
 
 function drawShape(ctx, obj, selected, preview) {
@@ -158,7 +217,22 @@ function hitTest(x, y) {
 function onMouseDown(ev) {
   const {x, y} = toTilePoint(ev)
   if (tool.value === 'select') {
-    selectedIndex.value = hitTest(x, y)
+    const selected = selectedIndex.value !== null ? shapes.value[selectedIndex.value] : null
+    const handle = selected && !selected.point ? hitTestHandle(selected, x, y) : null
+    if (handle) {
+      dragMode = 'resize'
+      dragHandle = handle
+      dragOrigin = {x, y}
+      dragShapeStart = {...selected}
+      return
+    }
+    const hit = hitTest(x, y)
+    selectedIndex.value = hit
+    if (hit !== -1) {
+      dragMode = 'move'
+      dragOrigin = {x, y}
+      dragShapeStart = {...shapes.value[hit]}
+    }
     render()
     return
   }
@@ -171,6 +245,20 @@ function onMouseDown(ev) {
 }
 
 function onMouseMove(ev) {
+  if (dragMode) {
+    const {x, y} = toTilePoint(ev)
+    const dx = x - dragOrigin.x
+    const dy = y - dragOrigin.y
+    const shape = shapes.value[selectedIndex.value]
+    if (dragMode === 'move') {
+      shape.x = dragShapeStart.x + dx
+      shape.y = dragShapeStart.y + dy
+    } else {
+      applyResize(shape, dragShapeStart, dragHandle, dx, dy)
+    }
+    render()
+    return
+  }
   if (!dragStart) return
   const {x, y} = toTilePoint(ev)
   previewShape = {
@@ -184,6 +272,13 @@ function onMouseMove(ev) {
 }
 
 function onMouseUp() {
+  if (dragMode) {
+    dragMode = null
+    dragHandle = null
+    dragOrigin = null
+    dragShapeStart = null
+    return
+  }
   if (!dragStart) return
   if (previewShape && previewShape.width >= 1 && previewShape.height >= 1) {
     shapes.value.push(previewShape)
