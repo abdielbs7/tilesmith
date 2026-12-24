@@ -7,18 +7,25 @@ import Splitter from 'primevue/splitter'
 import SplitterPanel from 'primevue/splitterpanel'
 import Toast from 'primevue/toast'
 import {useToast} from 'primevue/usetoast'
+import ConfirmDialog from 'primevue/confirmdialog'
+import {useConfirm} from 'primevue/useconfirm'
 import TilesetPalette from './components/TilesetPalette.vue'
 import MapCanvas from './components/MapCanvas.vue'
 import LayersPanel from './components/LayersPanel.vue'
 import PropertiesPanel from './components/PropertiesPanel.vue'
 import NewMapDialog from './components/NewMapDialog.vue'
 import MapPropertiesDialog from './components/MapPropertiesDialog.vue'
+import DocumentTabs from './components/DocumentTabs.vue'
 import {
   editor,
   activeLayer,
   activeTileset,
   openMapFromDisk,
   saveMapToDisk,
+  saveAllDocuments,
+  switchToDocument,
+  closeDocument,
+  listDocuments,
   undo,
   redo,
   canUndo,
@@ -38,6 +45,7 @@ import {
 } from './store/editor'
 
 const toast = useToast()
+const confirm = useConfirm()
 const showNewMapDialog = ref(false)
 const showMapPropertiesDialog = ref(false)
 
@@ -103,9 +111,53 @@ async function onSave() {
   try {
     const saved = await saveMapToDisk()
     if (saved) toast.add({severity: 'success', summary: 'Mapa guardado', life: 2000})
+    return saved
+  } catch (e) {
+    notifyError(e)
+    return false
+  }
+}
+
+async function onSaveAll() {
+  try {
+    const {saved, skipped} = await saveAllDocuments()
+    const parts = []
+    if (saved) parts.push(`${saved} guardado(s)`)
+    if (skipped) parts.push(`${skipped} nunca guardado(s) (guardalos a mano una vez)`)
+    if (parts.length) {
+      toast.add({severity: saved ? 'success' : 'warn', summary: 'Guardar todo', detail: parts.join(', '), life: 4000})
+    }
   } catch (e) {
     notifyError(e)
   }
+}
+
+// requestCloseDocument es lo único que de verdad cierra una pestaña: lo usan
+// tanto el botón "×" de DocumentTabs.vue como Ctrl+W. Si el documento no
+// tiene cambios sin guardar, cierra directo; si tiene, pide confirmación de
+// 3 vías -- Guardar/Descartar en los botones del diálogo, Cancelar es
+// cerrar el diálogo sin elegir (la X de la esquina o Escape), que no dispara
+// ni accept ni reject, así que no hace falta manejarlo a mano.
+function requestCloseDocument(index) {
+  const doc = listDocuments().find((d) => d.index === index)
+  if (!doc) return
+  if (!doc.dirty) {
+    closeDocument(index)
+    return
+  }
+  const name = doc.path ? doc.path.split('/').pop() : 'Mapa sin título'
+  confirm.require({
+    header: 'Cambios sin guardar',
+    message: `"${name}" tiene cambios sin guardar. ¿Qué querés hacer?`,
+    acceptLabel: 'Guardar',
+    rejectLabel: 'Descartar',
+    accept: async () => {
+      switchToDocument(index)
+      const saved = await onSave()
+      if (saved) closeDocument(index)
+    },
+    reject: () => closeDocument(index),
+  })
 }
 
 async function onAutoMap() {
@@ -133,6 +185,19 @@ function onKeydown(ev) {
     ev.preventDefault()
     if (ev.shiftKey) redo()
     else undo()
+    return
+  }
+  if (ctrlOrCmd && ev.key.toLowerCase() === 'w') {
+    ev.preventDefault()
+    if (editor.activeDocumentIndex >= 0) requestCloseDocument(editor.activeDocumentIndex)
+    return
+  }
+  if (ctrlOrCmd && ev.key === 'Tab') {
+    ev.preventDefault()
+    const count = editor.documents.length
+    if (count < 2) return
+    const direction = ev.shiftKey ? -1 : 1
+    switchToDocument((editor.activeDocumentIndex + direction + count) % count)
     return
   }
   if (ev.key === 'Delete' && !isEditingText(ev) && editor.selectedObjectIndex !== null && !activeLayer()?.locked) {
@@ -233,8 +298,11 @@ onUnmounted(() => {
         <Button label="Nuevo mapa" icon="pi pi-plus" text @click="showNewMapDialog = true"/>
         <Button label="Abrir" icon="pi pi-folder-open" text @click="onOpen"/>
         <Button label="Guardar" icon="pi pi-save" text :disabled="!editor.mapData" @click="onSave"/>
+        <Button label="Guardar todo" icon="pi pi-save" text :disabled="editor.documents.length < 2" @click="onSaveAll"/>
       </template>
     </Toolbar>
+
+    <DocumentTabs @close="requestCloseDocument"/>
 
     <Splitter class="body">
       <SplitterPanel :size="65" :minSize="35">
@@ -258,6 +326,7 @@ onUnmounted(() => {
     <NewMapDialog v-model:visible="showNewMapDialog"/>
     <MapPropertiesDialog v-model:visible="showMapPropertiesDialog"/>
     <Toast position="bottom-right"/>
+    <ConfirmDialog/>
   </div>
 </template>
 

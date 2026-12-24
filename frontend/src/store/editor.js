@@ -12,59 +12,181 @@ import {
   ApplyAutoMap,
 } from '../../wailsjs/go/backend/App'
 
+// --- Multidocumento ---------------------------------------------------------
+// Todo el estado de "el mapa que se está editando ahora" sigue viviendo en
+// los campos planos de abajo (mapData, tilesets, history, zoom, etc.),
+// exactamente como antes de esta sección -- así ningún componente que ya los
+// lee/escribe por nombre (MapCanvas.vue, TilesetPalette.vue, LayersPanel.vue,
+// etc.) tiene que cambiar. Lo nuevo es que esos campos se pueden GUARDAR a un
+// costado (en editor.documents) y volver a traer: cambiar de pestaña es
+// volcar los campos planos actuales a documents[activeDocumentIndex] y
+// después copiar documents[nuevoIndex] de vuelta a los campos planos -- la
+// misma reasignación en bloque que ya usaba applyState() para Nuevo/Abrir
+// (ahora buildDocFromState más abajo), que ya se sabe dispara bien la
+// recarga de imágenes de MapCanvas.vue/TilesetPalette.vue (miran una
+// reasignación superficial de editor.mapData, no una mutación profunda).
+//
+// tool/objectTool NO están acá: confirmado contra la fuente real de Tiled
+// (src/tiled/mapeditor.h, mSelectedTool es un campo del editor, no del
+// documento) que la herramienta elegida se mantiene al cambiar de pestaña.
+const DOC_FIELDS = [
+  'mapData', 'tilesets', 'activeTilesetIndex', 'selectedGid', 'currentMapPath',
+  'paintFlipH', 'paintFlipV', 'paintFlipD',
+  'activeWangSetIndex', 'terrainEditMode', 'paintTerrainColorIndex',
+  'activeLayerIndex', 'selectedObjectIndex', 'selection', 'clipboard',
+  'layerOffsetMode', 'history', 'zoom', 'paletteZoom', 'viewport', 'centerRequest',
+  'dirty',
+]
+
+function freshDocDefaults() {
+  return {
+    mapData: null,
+    // Un bundle por tileset que referencia el mapa (mapData.tilesets[i]), en
+    // el mismo orden: {tileset, tilesetImageDataUrl, tileImageUrls}. Un mapa
+    // puede tener más de uno (ej. un tileset de piso y otro de edificios).
+    tilesets: [],
+    // Cuál de editor.tilesets se está usando para pintar ahora mismo; lo
+    // cambia la pestaña activa en TilesetPalette.vue.
+    activeTilesetIndex: 0,
+    selectedGid: 0,
+    currentMapPath: '',
+    // Orientación que se le estampa al tile elegido al pintar (pincel, balde,
+    // relleno rectangular y objeto-tile) -- mismos 3 bits que usa Tiled real
+    // (ver FLIP_H/V/D más abajo), independientes del tile en sí: se mantienen
+    // al cambiar de tile para poder pintar varios seguidos con la misma vuelta.
+    paintFlipH: false,
+    paintFlipV: false,
+    paintFlipD: false,
+    // Terrain Sets: qué WangSet del tileset activo se está autorando/pintando,
+    // modo autoría ("Definir terreno", overlay de esquinas en la paleta) y con
+    // qué color de terreno pinta la herramienta 'terrain' (índice 1-based
+    // dentro de wangset.colors, 0 = ninguno elegido todavía).
+    activeWangSetIndex: 0,
+    terrainEditMode: false,
+    paintTerrainColorIndex: 0,
+    activeLayerIndex: 0,
+    selectedObjectIndex: null,
+    // {cells: [index, ...]} en la capa de tiles activa, o null. No necesariamente
+    // un rectángulo relleno: la varita mágica y "seleccionar igual" producen
+    // formas sueltas, por eso se guarda como lista de índices y no como
+    // esquinas de un rectángulo.
+    selection: null,
+    clipboard: null, // {width, height, data}-- data[i] es un gid, o null si esa celda no estaba seleccionada (no se toca al pegar)
+    // Modo aparte, no un tool de tile/objeto más: aplica a la capa activa sea
+    // cual sea su tipo (layer.x/y existe en capas de tiles y de objetos por
+    // igual), así que conviene un interruptor propio en vez de duplicarlo en
+    // las dos listas de herramientas.
+    layerOffsetMode: false,
+    history: {past: [], future: []},
+    zoom: 2,
+    paletteZoom: 2,
+    // Estado del scroll del canvas, para que el minimapa pueda dibujar el
+    // rectángulo de "qué parte se está viendo" sin acceso directo al DOM de
+    // MapCanvas.vue (son componentes hermanos).
+    viewport: {scrollLeft: 0, scrollTop: 0, clientWidth: 0, clientHeight: 0},
+    // Pedido de "centrar la vista acá" desde el minimapa; MapCanvas.vue lo
+    // escucha y mueve su propio scroll. Un objeto nuevo en cada pedido (en vez
+    // de mutar uno existente) para que un watch sin deep lo detecte siempre,
+    // incluso si se pide centrar dos veces seguidas en el mismo lugar.
+    centerRequest: null,
+    // true = el documento cambió desde el último guardado (o desde que se
+    // creó/abrió, si nunca se guardó). Booleano simple, a diferencia del
+    // sistema exacto de Tiled real (que detecta volver justo al punto
+    // guardado deshaciendo y se marca limpio de nuevo) -- recorte explícito.
+    dirty: false,
+  }
+}
+
 export const editor = reactive({
-  mapData: null,
-  // Un bundle por tileset que referencia el mapa (mapData.tilesets[i]), en
-  // el mismo orden: {tileset, tilesetImageDataUrl, tileImageUrls}. Un mapa
-  // puede tener más de uno (ej. un tileset de piso y otro de edificios).
-  tilesets: [],
-  // Cuál de editor.tilesets se está usando para pintar ahora mismo; lo
-  // cambia la pestaña activa en TilesetPalette.vue.
-  activeTilesetIndex: 0,
-  selectedGid: 0,
-  currentMapPath: '',
   tool: 'stamp', // 'stamp' | 'eraser' | 'bucket' | 'rectfill' | 'select' | 'magicwand' | 'selectsame', para capas de tiles
   objectTool: 'select', // 'select' | 'rect' | 'point' | 'ellipse' | 'text' | 'tileobject', para capas de objetos
-  // Orientación que se le estampa al tile elegido al pintar (pincel, balde,
-  // relleno rectangular y objeto-tile) -- mismos 3 bits que usa Tiled real
-  // (ver FLIP_H/V/D más abajo), independientes del tile en sí: se mantienen
-  // al cambiar de tile para poder pintar varios seguidos con la misma vuelta.
-  paintFlipH: false,
-  paintFlipV: false,
-  paintFlipD: false,
-  // Terrain Sets: qué WangSet del tileset activo se está autorando/pintando,
-  // modo autoría ("Definir terreno", overlay de esquinas en la paleta) y con
-  // qué color de terreno pinta la herramienta 'terrain' (índice 1-based
-  // dentro de wangset.colors, 0 = ninguno elegido todavía).
-  activeWangSetIndex: 0,
-  terrainEditMode: false,
-  paintTerrainColorIndex: 0,
-  activeLayerIndex: 0,
-  selectedObjectIndex: null,
-  // {cells: [index, ...]} en la capa de tiles activa, o null. No necesariamente
-  // un rectángulo relleno: la varita mágica y "seleccionar igual" producen
-  // formas sueltas, por eso se guarda como lista de índices y no como
-  // esquinas de un rectángulo.
-  selection: null,
-  clipboard: null, // {width, height, data}-- data[i] es un gid, o null si esa celda no estaba seleccionada (no se toca al pegar)
-  // Modo aparte, no un tool de tile/objeto más: aplica a la capa activa sea
-  // cual sea su tipo (layer.x/y existe en capas de tiles y de objetos por
-  // igual), así que conviene un interruptor propio en vez de duplicarlo en
-  // las dos listas de herramientas.
-  layerOffsetMode: false,
-  history: {past: [], future: []},
-  zoom: 2,
-  paletteZoom: 2,
-  // Estado del scroll del canvas, para que el minimapa pueda dibujar el
-  // rectángulo de "qué parte se está viendo" sin acceso directo al DOM de
-  // MapCanvas.vue (son componentes hermanos).
-  viewport: {scrollLeft: 0, scrollTop: 0, clientWidth: 0, clientHeight: 0},
-  // Pedido de "centrar la vista acá" desde el minimapa; MapCanvas.vue lo
-  // escucha y mueve su propio scroll. Un objeto nuevo en cada pedido (en vez
-  // de mutar uno existente) para que un watch sin deep lo detecte siempre,
-  // incluso si se pide centrar dos veces seguidas en el mismo lugar.
-  centerRequest: null,
+  // Documentos abiertos (uno por pestaña). El activo vive duplicado: su
+  // estado "de verdad" son los campos planos de este mismo objeto (abajo),
+  // documents[activeDocumentIndex] queda con una copia vieja hasta la
+  // próxima vez que se cambie de pestaña o se cierre alguno -- ver
+  // snapshotDocFields/restoreDocFields más abajo.
+  documents: [],
+  activeDocumentIndex: -1,
+  ...freshDocDefaults(),
 })
+
+function snapshotDocFields() {
+  const doc = {}
+  for (const key of DOC_FIELDS) doc[key] = editor[key]
+  return doc
+}
+
+function restoreDocFields(doc) {
+  for (const key of DOC_FIELDS) editor[key] = doc[key]
+}
+
+// markDirty se llama en los puntos donde el código ya centraliza toda
+// mutación real del documento activo (fin de un trazo, fin de un snapshot de
+// undo, auto-mapeo) -- ver esos sitios más abajo, no hace falta llamarla a
+// mano en cada función que edita algo.
+function markDirty() {
+  editor.dirty = true
+}
+
+// addDocument guarda a un costado el documento activo (si hay uno), agrega
+// doc como documento nuevo y lo activa. Lo usan createNewMap/openMapFromDisk.
+function addDocument(doc) {
+  if (editor.activeDocumentIndex >= 0) {
+    editor.documents[editor.activeDocumentIndex] = snapshotDocFields()
+  }
+  editor.documents.push(doc)
+  restoreDocFields(doc)
+  editor.activeDocumentIndex = editor.documents.length - 1
+}
+
+export function switchToDocument(index) {
+  if (index === editor.activeDocumentIndex || index < 0 || index >= editor.documents.length) return
+  editor.documents[editor.activeDocumentIndex] = snapshotDocFields()
+  restoreDocFields(editor.documents[index])
+  editor.activeDocumentIndex = index
+}
+
+// closeDocument no pregunta nada por cambios sin guardar: es responsabilidad
+// de quien la llama (App.vue) confirmar antes, si hace falta.
+export function closeDocument(index) {
+  editor.documents.splice(index, 1)
+  if (!editor.documents.length) {
+    editor.activeDocumentIndex = -1
+    restoreDocFields(freshDocDefaults())
+    return
+  }
+  if (index === editor.activeDocumentIndex) {
+    const nextIndex = Math.min(index, editor.documents.length - 1)
+    restoreDocFields(editor.documents[nextIndex])
+    editor.activeDocumentIndex = nextIndex
+  } else if (index < editor.activeDocumentIndex) {
+    editor.activeDocumentIndex -= 1
+  }
+}
+
+// documentPath lee el path "en vivo" de cualquier documento por índice, sea
+// el activo (todavía en los campos planos, no volcado a editor.documents
+// hasta el próximo cambio de pestaña) o no.
+function documentPath(index) {
+  return index === editor.activeDocumentIndex ? editor.currentMapPath : (editor.documents[index]?.currentMapPath ?? '')
+}
+
+function findOpenDocumentIndex(path) {
+  for (let i = 0; i < editor.documents.length; i++) {
+    if (documentPath(i) === path) return i
+  }
+  return -1
+}
+
+// listDocuments es lo que consume DocumentTabs.vue: una entrada por pestaña,
+// con su path/dirty "en vivo" sea cual sea el documento activo.
+export function listDocuments() {
+  return editor.documents.map((_, i) => ({
+    index: i,
+    path: documentPath(i),
+    dirty: i === editor.activeDocumentIndex ? editor.dirty : editor.documents[i].dirty,
+  }))
+}
 
 const ZOOM_STEPS = [0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8]
 
@@ -155,48 +277,52 @@ export function stampGid(baseGid) {
   return gid >>> 0
 }
 
-function applyState(state) {
-  editor.mapData = state.mapData
-  editor.tilesets = state.tilesets || []
-  editor.activeTilesetIndex = 0
-  editor.selectedGid = state.mapData.tilesets[0]?.firstgid ?? 0
-  editor.activeLayerIndex = 0
-  editor.selectedObjectIndex = null
-  editor.selection = null
-  editor.clipboard = null
-  editor.history.past = []
-  editor.history.future = []
-  editor.zoom = 2
-  editor.paletteZoom = 2
+// buildDocFromState arma un documento nuevo (ver freshDocDefaults) a partir
+// de lo que devuelve NewMap/OpenMap. No activa nada por su cuenta -- lo hace
+// addDocument/switchToDocument, que además se encargan de guardar a un
+// costado el documento activo anterior (si había uno).
+function buildDocFromState(state, path) {
+  return {
+    ...freshDocDefaults(),
+    mapData: state.mapData,
+    tilesets: state.tilesets || [],
+    selectedGid: state.mapData.tilesets[0]?.firstgid ?? 0,
+    currentMapPath: path,
+  }
 }
 
 // createNewMap pide, además de los datos del formulario, si el tileset es de
 // imagen única (un archivo, grilla fija) o de colección (varios archivos,
 // un tile por imagen, como los edificios de rpg-go) — en ese caso el
-// diálogo nativo deja elegir varios a la vez.
+// diálogo nativo deja elegir varios a la vez. Nuevo siempre agrega una
+// pestaña, nunca reemplaza las que ya había abiertas (igual que Tiled real).
 export async function createNewMap(params) {
   if (params.collection) {
     const tilesetImagePaths = await PickTilesetImages()
     if (!tilesetImagePaths || !tilesetImagePaths.length) return false
     const state = await NewMap({...params, tilesetImagePaths})
-    applyState(state)
-    editor.currentMapPath = ''
+    addDocument(buildDocFromState(state, ''))
     return true
   }
   const tilesetImagePath = await PickTilesetImage()
   if (!tilesetImagePath) return false
   const state = await NewMap({...params, tilesetImagePath})
-  applyState(state)
-  editor.currentMapPath = ''
+  addDocument(buildDocFromState(state, ''))
   return true
 }
 
+// Si el archivo elegido ya está abierto en otra pestaña, enfoca esa pestaña
+// en vez de leerlo de nuevo y duplicarlo (igual que Tiled real).
 export async function openMapFromDisk() {
   const path = await PickMapFileToOpen()
   if (!path) return false
+  const existing = findOpenDocumentIndex(path)
+  if (existing !== -1) {
+    switchToDocument(existing)
+    return true
+  }
   const state = await OpenMap(path)
-  applyState(state)
-  editor.currentMapPath = path
+  addDocument(buildDocFromState(state, path))
   return true
 }
 
@@ -210,6 +336,7 @@ export async function saveMapToDisk() {
       mapData: editor.mapData,
       tilesets: editor.tilesets,
     })
+    editor.dirty = false
     return true
   }
   const path = await PickMapSaveLocation('mapa.json')
@@ -219,7 +346,31 @@ export async function saveMapToDisk() {
     tilesets: editor.tilesets,
   })
   editor.currentMapPath = path
+  editor.dirty = false
   return true
+}
+
+// saveAllDocuments guarda todos los documentos abiertos que ya tengan
+// archivo conocido -- los nunca guardados se saltean (pedir ubicación de
+// varios en cadena sería una seguidilla de diálogos confusa; esos se guardan
+// a mano desde su propia pestaña). Devuelve cuántos guardó y cuántos saltó,
+// para el toast de App.vue.
+export async function saveAllDocuments() {
+  let saved = 0
+  let skipped = 0
+  for (let i = 0; i < editor.documents.length; i++) {
+    const isActive = i === editor.activeDocumentIndex
+    const doc = isActive ? editor : editor.documents[i]
+    if (!doc.mapData) continue
+    if (!doc.currentMapPath) {
+      skipped++
+      continue
+    }
+    await SaveMap(doc.currentMapPath, {mapData: doc.mapData, tilesets: doc.tilesets})
+    doc.dirty = false
+    saved++
+  }
+  return {saved, skipped}
 }
 
 // --- Tilesets --------------------------------------------------------------
@@ -311,6 +462,7 @@ export async function applyAutoMap() {
   editor.mapData = result.mapData
   editor.history.past = []
   editor.history.future = []
+  markDirty()
   return result.rulesApplied
 }
 
@@ -343,6 +495,7 @@ export function withUndoSnapshot(mutateFn) {
   mutateFn()
   editor.history.past.push({type: 'snapshot', before, after: snapshotState()})
   editor.history.future = []
+  markDirty()
 }
 
 // beginSnapshotEdit/endSnapshotEdit son para gestos continuos (arrastrar un
@@ -365,6 +518,7 @@ export function endSnapshotEdit() {
   if (JSON.stringify(before) === JSON.stringify(after)) return
   editor.history.past.push({type: 'snapshot', before, after})
   editor.history.future = []
+  markDirty()
 }
 
 // --- Vista: scroll + minimapa ---------------------------------------------
@@ -640,6 +794,7 @@ export function endStroke() {
   editor.history.past.push({type: 'stroke', layerIndex: editor.activeLayerIndex, changes})
   editor.history.future = []
   strokeChanges = null
+  markDirty()
 }
 
 export function floodFill(startIndex, fillGid) {
