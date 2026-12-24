@@ -947,6 +947,19 @@ export function moveLayer(index, direction) {
   })
 }
 
+// reorderLayers reacomoda las capas segun un array de indices ORIGINALES, en
+// el orden real nuevo en que deben quedar (orden de mapData.layers, no el
+// orden visual invertido de la lista de LayersPanel.vue -- esa ya se encarga
+// de invertirlo antes de llamar aca). La usa el drag-and-drop del panel.
+export function reorderLayers(newIndices) {
+  const layers = editor.mapData.layers
+  const activeLayer = layers[editor.activeLayerIndex] ?? null
+  withUndoSnapshot(() => {
+    editor.mapData.layers = newIndices.map((i) => layers[i])
+    editor.activeLayerIndex = editor.mapData.layers.indexOf(activeLayer)
+  })
+}
+
 export function toggleLayerVisibility(index) {
   withUndoSnapshot(() => {
     editor.mapData.layers[index].visible = !editor.mapData.layers[index].visible

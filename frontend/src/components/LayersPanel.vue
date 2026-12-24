@@ -8,6 +8,7 @@ import {
   addObjectLayer,
   removeLayer,
   moveLayer,
+  reorderLayers,
   toggleLayerVisibility,
   toggleLayerLocked,
   setActiveLayer,
@@ -52,7 +53,11 @@ function onFocusOut(ev) {
 const nodes = computed(() => {
   if (!editor.mapData) return []
   return editor.mapData.layers
-      .map((layer, index) => ({key: String(index), label: layer.name}))
+      // droppable: false desactiva solo la zona "soltar ENCIMA" (que en el
+      // arbol de PrimeVue significa anidar como hijo) -- las zonas de soltar
+      // arriba/abajo de una fila (reordenar como hermanos) siguen andando,
+      // que es lo unico que tiene sentido para una lista plana de capas.
+      .map((layer, index) => ({key: String(index), label: layer.name, droppable: false}))
       .reverse()
 })
 
@@ -60,6 +65,14 @@ const selectionKeys = computed(() => ({[String(editor.activeLayerIndex)]: true})
 
 function onNodeSelect(node) {
   setActiveLayer(Number(node.key))
+}
+
+// El drop ya viene con el array de nodos reordenado (en el orden VISUAL,
+// invertido); se da vuelta para volver al orden real de mapData.layers y se
+// extraen los indices originales (el key de cada nodo) en ese orden nuevo.
+function onNodeDrop(event) {
+  const newIndices = [...event.value].reverse().map((node) => Number(node.key))
+  reorderLayers(newIndices)
 }
 
 function layerAt(index) {
@@ -83,7 +96,10 @@ function layerAt(index) {
         :value="nodes"
         selectionMode="single"
         :selectionKeys="selectionKeys"
+        :draggableNodes="true"
+        :droppableNodes="true"
         @node-select="onNodeSelect"
+        @node-drop="onNodeDrop"
     >
       <template #default="{node}">
         <span class="layer-row">
