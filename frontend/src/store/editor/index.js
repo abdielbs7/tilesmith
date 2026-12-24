@@ -7,6 +7,7 @@
 export * from './core.js'
 export * from './history.js'
 export * from './documents.js'
+export * from './projects.js'
 export * from './view.js'
 export * from './paint-orientation.js'
 export * from './tilesets.js'

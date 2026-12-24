@@ -14,6 +14,7 @@ import {
   setActiveLayer,
   beginSnapshotEdit,
   endSnapshotEdit,
+  togglePanelCollapsed,
 } from '../store/editor'
 import {strings} from '../strings'
 
@@ -82,58 +83,64 @@ function layerAt(index) {
 
 <template>
   <div class="layers-panel" @focusin="onFocusIn" @focusout="onFocusOut">
-    <div class="layers-toolbar">
-      <Button icon="pi pi-th-large" text size="small" @click="addTileLayer" :title="strings.layersPanel.addTileLayer"/>
-      <Button icon="pi pi-objects-column" text size="small" @click="addObjectLayer" :title="strings.layersPanel.addObjectLayer"/>
-      <Button icon="pi pi-trash" text size="small" :disabled="editor.mapData?.layers.length <= 1"
-              @click="removeLayer(editor.activeLayerIndex)" :title="strings.layersPanel.removeLayer"/>
-      <Button icon="pi pi-arrow-up" text size="small" :disabled="editor.activeLayerIndex >= editor.mapData?.layers.length - 1"
-              @click="moveLayer(editor.activeLayerIndex, 1)" :title="strings.layersPanel.moveUp"/>
-      <Button icon="pi pi-arrow-down" text size="small" :disabled="editor.activeLayerIndex <= 0"
-              @click="moveLayer(editor.activeLayerIndex, -1)" :title="strings.layersPanel.moveDown"/>
+    <div class="panel-collapse-header" @click="togglePanelCollapsed('layers')">
+      <i class="pi" :class="editor.panelsCollapsed.layers ? 'pi-chevron-right' : 'pi-chevron-down'"></i>
+      <span>{{ strings.app.panelLayers }}</span>
     </div>
-    <Tree
-        :value="nodes"
-        selectionMode="single"
-        :selectionKeys="selectionKeys"
-        :draggableNodes="true"
-        :droppableNodes="true"
-        @node-select="onNodeSelect"
-        @node-drop="onNodeDrop"
-    >
-      <template #default="{node}">
-        <span class="layer-row">
-          <i
-              class="pi"
-              :class="layerAt(Number(node.key)).visible ? 'pi-eye' : 'pi-eye-slash'"
-              @click.stop="toggleLayerVisibility(Number(node.key))"
-              :title="strings.layersPanel.toggleVisibility"
-          ></i>
-          <i
-              class="pi"
-              :class="layerAt(Number(node.key)).locked ? 'pi-lock' : 'pi-lock-open'"
-              @click.stop="toggleLayerLocked(Number(node.key))"
-              :title="strings.layersPanel.toggleLocked"
-          ></i>
-          <i
-              class="pi type-icon"
-              :class="layerAt(Number(node.key)).type === 'objectgroup' ? 'pi-objects-column' : 'pi-th-large'"
-              :title="layerAt(Number(node.key)).type === 'objectgroup' ? strings.layersPanel.objectLayer : strings.layersPanel.tileLayer"
-          ></i>
-          <input
-              v-if="editingIndex === Number(node.key)"
-              ref="renameInputEl"
-              v-model="layerAt(Number(node.key)).name"
-              class="rename-input"
-              @click.stop
-              @keydown.enter="$event.target.blur()"
-              @keydown.escape="stopRename"
-              @blur="stopRename"
-          />
-          <span v-else @dblclick="startRename(Number(node.key))" :title="strings.layersPanel.renameHint">{{ node.label }}</span>
-        </span>
-      </template>
-    </Tree>
+    <template v-if="!editor.panelsCollapsed.layers">
+      <div class="layers-toolbar">
+        <Button icon="pi pi-th-large" text size="small" @click="addTileLayer" :title="strings.layersPanel.addTileLayer"/>
+        <Button icon="pi pi-objects-column" text size="small" @click="addObjectLayer" :title="strings.layersPanel.addObjectLayer"/>
+        <Button icon="pi pi-trash" text size="small" :disabled="editor.mapData?.layers.length <= 1"
+                @click="removeLayer(editor.activeLayerIndex)" :title="strings.layersPanel.removeLayer"/>
+        <Button icon="pi pi-arrow-up" text size="small" :disabled="editor.activeLayerIndex >= editor.mapData?.layers.length - 1"
+                @click="moveLayer(editor.activeLayerIndex, 1)" :title="strings.layersPanel.moveUp"/>
+        <Button icon="pi pi-arrow-down" text size="small" :disabled="editor.activeLayerIndex <= 0"
+                @click="moveLayer(editor.activeLayerIndex, -1)" :title="strings.layersPanel.moveDown"/>
+      </div>
+      <Tree
+          :value="nodes"
+          selectionMode="single"
+          :selectionKeys="selectionKeys"
+          :draggableNodes="true"
+          :droppableNodes="true"
+          @node-select="onNodeSelect"
+          @node-drop="onNodeDrop"
+      >
+        <template #default="{node}">
+          <span class="layer-row">
+            <i
+                class="pi"
+                :class="layerAt(Number(node.key)).visible ? 'pi-eye' : 'pi-eye-slash'"
+                @click.stop="toggleLayerVisibility(Number(node.key))"
+                :title="strings.layersPanel.toggleVisibility"
+            ></i>
+            <i
+                class="pi"
+                :class="layerAt(Number(node.key)).locked ? 'pi-lock' : 'pi-lock-open'"
+                @click.stop="toggleLayerLocked(Number(node.key))"
+                :title="strings.layersPanel.toggleLocked"
+            ></i>
+            <i
+                class="pi type-icon"
+                :class="layerAt(Number(node.key)).type === 'objectgroup' ? 'pi-objects-column' : 'pi-th-large'"
+                :title="layerAt(Number(node.key)).type === 'objectgroup' ? strings.layersPanel.objectLayer : strings.layersPanel.tileLayer"
+            ></i>
+            <input
+                v-if="editingIndex === Number(node.key)"
+                ref="renameInputEl"
+                v-model="layerAt(Number(node.key)).name"
+                class="rename-input"
+                @click.stop
+                @keydown.enter="$event.target.blur()"
+                @keydown.escape="stopRename"
+                @blur="stopRename"
+            />
+            <span v-else @dblclick="startRename(Number(node.key))" :title="strings.layersPanel.renameHint">{{ node.label }}</span>
+          </span>
+        </template>
+      </Tree>
+    </template>
   </div>
 </template>
 
@@ -142,6 +149,26 @@ function layerAt(index) {
   height: 100%;
   display: flex;
   flex-direction: column;
+}
+
+/* Encabezado clickeable para colapsar el panel entero y liberarle espacio a
+   los otros 2 de la barra lateral (Tileset/Propiedades) -- mismo patron que
+   ya se uso para las sub-secciones de TilesetPalette.vue (Terrain Sets,
+   animacion). */
+.panel-collapse-header {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.5rem;
+  cursor: pointer;
+  user-select: none;
+  font-weight: 600;
+  flex-shrink: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.panel-collapse-header:hover {
+  opacity: 0.85;
 }
 
 .layers-toolbar {

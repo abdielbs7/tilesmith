@@ -1,5 +1,6 @@
 <script setup>
 import {computed, nextTick, onMounted, onUnmounted, ref, watch} from 'vue'
+import ContextMenu from 'primevue/contextmenu'
 import {
   editor,
   activeLayer,
@@ -16,6 +17,14 @@ import {
   magicWandSelect,
   selectSameTile,
   pasteClipboardAt,
+  pasteClipboardAtSelection,
+  cutSelection,
+  copySelection,
+  clearSelection,
+  undo,
+  redo,
+  canUndo,
+  canRedo,
   updateViewport,
   tilesetIndexForGid,
   selectGidAndTileset,
@@ -34,6 +43,30 @@ import MinimapOverlay from './MinimapOverlay.vue'
 
 const canvasRef = ref(null)
 const wrapRef = ref(null)
+const cmRef = ref(null)
+
+// Menu contextual (click derecho): Deshacer/Rehacer son globales, siempre
+// visibles; Cortar/Copiar/Pegar/Deseleccionar se deshabilitan solos cuando no
+// aplican (sin seleccion, portapapeles vacio), igual que los botones
+// equivalentes de la toolbar. El click derecho SIGUE disparando tambien el
+// gotero de onMouseDown de mas abajo (sin cambios ahi) -- avisado como
+// trade-off aceptado, no separarlos no le quita nada, solo de paso elige un
+// tile al abrir el menu.
+const contextMenuItems = computed(() => [
+  {label: strings.mapCanvas.contextUndo, icon: 'pi pi-undo', command: undo, disabled: !canUndo()},
+  {label: strings.mapCanvas.contextRedo, icon: 'pi pi-replay', command: redo, disabled: !canRedo()},
+  {separator: true},
+  {label: strings.mapCanvas.contextCut, command: cutSelection, disabled: !editor.selection},
+  {label: strings.mapCanvas.contextCopy, command: copySelection, disabled: !editor.selection},
+  {label: strings.mapCanvas.contextPaste, command: pasteClipboardAtSelection, disabled: !editor.clipboard},
+  {separator: true},
+  {label: strings.mapCanvas.contextDeselect, command: clearSelection, disabled: !editor.selection},
+])
+
+function onContextMenu(ev) {
+  ev.preventDefault()
+  cmRef.value?.show(ev)
+}
 // Imagenes de cada tileset del mapa, indexadas igual que editor.tilesets:
 // tilesetImages[i] = HTMLImageElement (modo imagen unica); collectionImages[i]
 // = {[idLocalDeTile]: HTMLImageElement} (modo coleccion). Un mapa puede
@@ -323,7 +356,7 @@ function drawObjectLayer(ctx, layer, layerIndex) {
 function draw(elapsedMs = 0) {
   const canvas = canvasRef.value
   const map = editor.mapData
-  if (!canvas || !map || !editor.tilesets.length) return
+  if (!canvas || !map) return
 
   const tw = map.tilewidth
   const th = map.tileheight
@@ -736,6 +769,13 @@ watch(() => editor.tilesets, draw, {deep: true, flush: 'post'})
 watch(() => editor.mapData, draw, {deep: true, flush: 'post'})
 watch(() => editor.activeLayerIndex, draw)
 watch(() => editor.selectedObjectIndex, draw)
+// Hace falta un watch aparte para la seleccion de celdas (no alcanza con el
+// de mapData de arriba): mientras se arrastra el rectangulo con el mouse el
+// propio gesto ya redibuja de paso, pero un cambio SIN mouse de por medio
+// (Escape, "Deseleccionar" del menu contextual, Cortar) se quedaba pintado
+// en pantalla con el rectangulo punteado viejo hasta el proximo redibujo por
+// otra razon -- bug real, encontrado al probar Escape con Xvfb.
+watch(() => editor.selection, draw)
 // El zoom no redibuja los pixeles (es puro CSS), pero si cambia el tamano
 // scrolleable, asi que el minimapa necesita una resincronizacion despues de
 // que el navegador aplique el nuevo tamano.
@@ -753,9 +793,11 @@ watch(() => editor.zoom, () => nextTick(syncViewport))
           :style="displayStyle"
           @mousedown="onMouseDown"
           @mousemove="onMouseMove"
+          @contextmenu="onContextMenu"
       ></canvas>
     </div>
     <MinimapOverlay v-if="editor.mapData"/>
+    <ContextMenu ref="cmRef" :model="contextMenuItems"/>
   </div>
 </template>
 

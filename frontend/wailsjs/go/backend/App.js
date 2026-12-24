@@ -10,6 +10,10 @@ export function ApplyAutoMap(arg1) {
   return window['go']['backend']['App']['ApplyAutoMap'](arg1);
 }
 
+export function DeleteTilesetFiles(arg1) {
+  return window['go']['backend']['App']['DeleteTilesetFiles'](arg1);
+}
+
 export function LoadSettings() {
   return window['go']['backend']['App']['LoadSettings']();
 }
@@ -18,8 +22,16 @@ export function NewMap(arg1) {
   return window['go']['backend']['App']['NewMap'](arg1);
 }
 
+export function NewProject(arg1, arg2) {
+  return window['go']['backend']['App']['NewProject'](arg1, arg2);
+}
+
 export function OpenMap(arg1) {
   return window['go']['backend']['App']['OpenMap'](arg1);
+}
+
+export function OpenProject(arg1) {
+  return window['go']['backend']['App']['OpenProject'](arg1);
 }
 
 export function PickAutoMapRuleFile() {
@@ -34,6 +46,14 @@ export function PickMapSaveLocation(arg1) {
   return window['go']['backend']['App']['PickMapSaveLocation'](arg1);
 }
 
+export function PickProjectFileToOpen() {
+  return window['go']['backend']['App']['PickProjectFileToOpen']();
+}
+
+export function PickProjectSaveLocation(arg1) {
+  return window['go']['backend']['App']['PickProjectSaveLocation'](arg1);
+}
+
 export function PickPropertyFile() {
   return window['go']['backend']['App']['PickPropertyFile']();
 }
@@ -46,8 +66,8 @@ export function PickTilesetImages() {
   return window['go']['backend']['App']['PickTilesetImages']();
 }
 
-export function SaveMap(arg1, arg2) {
-  return window['go']['backend']['App']['SaveMap'](arg1, arg2);
+export function SaveMap(arg1, arg2, arg3) {
+  return window['go']['backend']['App']['SaveMap'](arg1, arg2, arg3);
 }
 
 export function SaveSettings(arg1) {

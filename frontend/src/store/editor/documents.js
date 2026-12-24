@@ -65,13 +65,64 @@ function findOpenDocumentIndex(path) {
 }
 
 // listDocuments es lo que consume DocumentTabs.vue: una entrada por pestaña,
-// con su path/dirty "en vivo" sea cual sea el documento activo.
+// con su path/dirty/proyecto "en vivo" sea cual sea el documento activo.
 export function listDocuments() {
-  return editor.documents.map((_, i) => ({
-    index: i,
-    path: documentPath(i),
-    dirty: i === editor.activeDocumentIndex ? editor.dirty : editor.documents[i].dirty,
-  }))
+  return editor.documents.map((_, i) => {
+    const isActive = i === editor.activeDocumentIndex
+    return {
+      index: i,
+      path: documentPath(i),
+      dirty: isActive ? editor.dirty : editor.documents[i].dirty,
+      projectName: (isActive ? editor.currentProject : editor.documents[i].currentProject)?.name ?? '',
+    }
+  })
+}
+
+// --- Proyecto liviano: detectar archivos de tileset compartidos -----------
+// Resolucion de rutas a mano (no via Go) porque es solo para un aviso best-
+// effort en el dialogo de borrar tileset (ver TilesetPalette.vue), no para
+// decidir que se lee o se escribe de verdad -- eso siempre lo resuelve el
+// backend (ver filepath.Join en loadMapAndTilesets/SaveMap).
+function joinRelativePath(baseDir, relPath) {
+  const parts = (baseDir.replace(/\\/g, '/') + '/' + relPath.replace(/\\/g, '/')).split('/')
+  const out = []
+  for (const part of parts) {
+    if (part === '' || part === '.') continue
+    if (part === '..') out.pop()
+    else out.push(part)
+  }
+  return '/' + out.join('/')
+}
+
+function dirOfPath(path) {
+  const normalized = path.replace(/\\/g, '/')
+  const idx = normalized.lastIndexOf('/')
+  return idx === -1 ? '' : normalized.slice(0, idx)
+}
+
+function resolvedTilesetPath(mapPath, source) {
+  if (!mapPath || !source) return ''
+  return joinRelativePath(dirOfPath(mapPath), source)
+}
+
+// findOtherOpenDocumentsUsingSameTilesetFile da los nombres de archivo de
+// otros documentos ABIERTOS (sin contar el actual) que referencian el mismo
+// archivo de tileset ya resuelto -- para avisar, no para bloquear, antes de
+// borrarlo del disco (ver TilesetPalette.vue). Solo detecta mapas que ya
+// estan abiertos en esta sesion: no puede saber de otros que no lo estan.
+export function findOtherOpenDocumentsUsingSameTilesetFile(mapPath, source) {
+  const target = resolvedTilesetPath(mapPath, source)
+  if (!target) return []
+  const names = []
+  for (let i = 0; i < editor.documents.length; i++) {
+    if (i === editor.activeDocumentIndex) continue
+    const doc = editor.documents[i]
+    const docPath = documentPath(i)
+    if (!docPath || !doc.mapData) continue
+    const matches = (doc.mapData.tilesets || []).some((ref) => resolvedTilesetPath(docPath, ref.source) === target)
+    if (matches) names.push(docPath.split('/').pop())
+  }
+  return names
 }
 
 // buildDocFromState arma un documento nuevo (ver freshDocDefaults en core.js)
@@ -89,11 +140,18 @@ function buildDocFromState(state, path) {
 }
 
 // createNewMap pide, ademas de los datos del formulario, si el tileset es de
-// imagen unica (un archivo, grilla fija) o de coleccion (varios archivos,
-// un tile por imagen, como los edificios de rpg-go) — en ese caso el
-// dialogo nativo deja elegir varios a la vez. Nuevo siempre agrega una
-// pestaña, nunca reemplaza las que ya habia abiertas (igual que Tiled real).
+// imagen unica (un archivo, grilla fija), de coleccion (varios archivos, un
+// tile por imagen, como los edificios de rpg-go -- el dialogo nativo deja
+// elegir varios a la vez), o ninguno todavia (params.noTileset: el mapa
+// arranca sin tilesets, para sumarlos despues con addTilesetToMap/
+// AddTilesetDialog.vue). Nuevo siempre agrega una pestaña, nunca reemplaza
+// las que ya habia abiertas (igual que Tiled real).
 export async function createNewMap(params) {
+  if (params.noTileset) {
+    const state = await NewMap({...params})
+    addDocument(buildDocFromState(state, ''))
+    return true
+  }
   if (params.collection) {
     const tilesetImagePaths = await PickTilesetImages()
     if (!tilesetImagePaths || !tilesetImagePaths.length) return false
@@ -123,11 +181,20 @@ export async function openMapFromDisk() {
   return true
 }
 
+// layoutForDoc arma el 3er argumento de SaveMap: sin proyecto (lo de
+// siempre) todo queda plano al lado del mapa; con uno, tilesets e imagenes
+// van a sus subcarpetas (ver backend ProjectLayout/SaveMap).
+function layoutForDoc(doc) {
+  if (!doc.currentProjectPath) return {projectRoot: '', tilesetsDir: '', imagesDir: ''}
+  return {
+    projectRoot: doc.currentProjectRootDir,
+    tilesetsDir: doc.currentProject.tilesetsDir,
+    imagesDir: doc.currentProject.imagesDir,
+  }
+}
+
 async function saveMapToPath(path) {
-  await SaveMap(path, {
-    mapData: editor.mapData,
-    tilesets: editor.tilesets,
-  })
+  await SaveMap(path, {mapData: editor.mapData, tilesets: editor.tilesets}, layoutForDoc(editor))
   editor.currentMapPath = path
   editor.dirty = false
 }
@@ -177,7 +244,7 @@ export async function saveAllDocuments() {
       skipped++
       continue
     }
-    await SaveMap(doc.currentMapPath, {mapData: doc.mapData, tilesets: doc.tilesets})
+    await SaveMap(doc.currentMapPath, {mapData: doc.mapData, tilesets: doc.tilesets}, layoutForDoc(doc))
     doc.dirty = false
     saved++
   }

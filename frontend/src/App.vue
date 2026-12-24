@@ -4,6 +4,7 @@ import {usePrimeVue} from 'primevue/config'
 import Toolbar from 'primevue/toolbar'
 import Button from 'primevue/button'
 import SelectButton from 'primevue/selectbutton'
+import SplitButton from 'primevue/splitbutton'
 import Splitter from 'primevue/splitter'
 import SplitterPanel from 'primevue/splitterpanel'
 import Toast from 'primevue/toast'
@@ -15,6 +16,7 @@ import MapCanvas from './components/MapCanvas.vue'
 import LayersPanel from './components/LayersPanel.vue'
 import PropertiesPanel from './components/PropertiesPanel.vue'
 import NewMapDialog from './components/NewMapDialog.vue'
+import NewProjectDialog from './components/NewProjectDialog.vue'
 import MapPropertiesDialog from './components/MapPropertiesDialog.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
 import DocumentTabs from './components/DocumentTabs.vue'
@@ -25,6 +27,7 @@ import {
   activeLayer,
   activeTileset,
   openMapFromDisk,
+  openExistingProject,
   saveMapToDisk,
   saveMapAs,
   saveAllDocuments,
@@ -41,6 +44,8 @@ import {
   resetZoom,
   applyAutoMap,
   copySelection,
+  cutSelection,
+  clearSelection,
   pasteClipboardAtSelection,
   toggleLayerOffsetMode,
   toggleFlipH,
@@ -60,8 +65,31 @@ watch(locale, (code) => {
   primevue.config.locale = primeLocales[code] || primeLocales.en
 }, {immediate: true})
 const showNewMapDialog = ref(false)
+const showNewProjectDialog = ref(false)
 const showMapPropertiesDialog = ref(false)
 const showSettingsDialog = ref(false)
+
+// Tamaños del sidebar vertical (Tileset/Capas/Propiedades) segun cuales estan
+// colapsados. El Splitter de PrimeVue solo lee su prop :size AL MONTARSE (el
+// tamaño en vivo vive en un estado interno propio que el arrastre del usuario
+// actualiza, no el prop) -- por eso el panel colapsado no alcanza con
+// achicarse el solo, hace falta recrear el Splitter con tamaños nuevos para
+// que los otros 2 realmente CREZCAN y ocupen el espacio liberado. sidebarKey
+// cambia con cada combinacion distinta de colapsados, forzando ese remount
+// (se pierde el ajuste manual de arrastre que hubiera hecho el usuario en ese
+// momento -- aceptable, colapsar/expandir ya es un cambio grande de layout).
+const SIDEBAR_COLLAPSED_SIZE = 6 // % -- apenas lo que ocupa la franja de encabezado
+const SIDEBAR_WEIGHTS = {palette: 35, layers: 30, properties: 35} // los tamaños de siempre, expandido
+const SIDEBAR_PANELS = ['palette', 'layers', 'properties']
+const sidebarSizes = computed(() => {
+  const collapsed = SIDEBAR_PANELS.filter((n) => editor.panelsCollapsed[n])
+  const expanded = SIDEBAR_PANELS.filter((n) => !editor.panelsCollapsed[n])
+  if (!expanded.length) return SIDEBAR_PANELS.map(() => 100 / 3) // caso raro: los 3 colapsados
+  const remaining = 100 - collapsed.length * SIDEBAR_COLLAPSED_SIZE
+  const weightSum = expanded.reduce((sum, n) => sum + SIDEBAR_WEIGHTS[n], 0)
+  return SIDEBAR_PANELS.map((n) => (editor.panelsCollapsed[n] ? SIDEBAR_COLLAPSED_SIZE : (SIDEBAR_WEIGHTS[n] / weightSum) * remaining))
+})
+const sidebarKey = computed(() => JSON.stringify(editor.panelsCollapsed))
 
 const tileToolOptions = [
   {value: 'stamp', icon: 'pi pi-pencil', title: strings.app.tools.stamp},
@@ -120,6 +148,26 @@ async function onOpen() {
     notifyError(e)
   }
 }
+
+async function onOpenProject() {
+  try {
+    await openExistingProject()
+  } catch (e) {
+    notifyError(e)
+  }
+}
+
+// Items del desplegable de los SplitButton de "Nuevo mapa"/"Abrir" -- la
+// accion principal (click directo en el boton) sigue siendo la de siempre
+// (mapa suelto, sin proyecto); el proyecto liviano es una opcion mas, no un
+// reemplazo.
+// computed (no un array plano) para que el texto siga al idioma elegido en
+// Configuracion incluso despues de montar la toolbar una sola vez al
+// arrancar la app.
+const newMapMenuItems = computed(() => [
+  {label: strings.app.newProject, icon: 'pi pi-folder-plus', command: () => (showNewProjectDialog.value = true)},
+])
+const openMenuItems = computed(() => [{label: strings.app.openProject, icon: 'pi pi-folder', command: onOpenProject}])
 
 async function onSave() {
   try {
@@ -210,6 +258,16 @@ function onKeydown(ev) {
     else undo()
     return
   }
+  if (ctrlOrCmd && ev.key.toLowerCase() === 'y') {
+    ev.preventDefault()
+    redo()
+    return
+  }
+  if (ev.key === 'Escape' && !isEditingText(ev) && editor.selection) {
+    ev.preventDefault()
+    clearSelection()
+    return
+  }
   if (ctrlOrCmd && ev.key.toLowerCase() === 'w') {
     ev.preventDefault()
     if (editor.activeDocumentIndex >= 0) requestCloseDocument(editor.activeDocumentIndex)
@@ -231,6 +289,11 @@ function onKeydown(ev) {
   if (ctrlOrCmd && !isEditingText(ev) && ev.key.toLowerCase() === 'c') {
     ev.preventDefault()
     copySelection()
+    return
+  }
+  if (ctrlOrCmd && !isEditingText(ev) && ev.key.toLowerCase() === 'x' && !activeLayer()?.locked) {
+    ev.preventDefault()
+    cutSelection()
     return
   }
   if (ctrlOrCmd && !isEditingText(ev) && ev.key.toLowerCase() === 'v' && !activeLayer()?.locked) {
@@ -301,8 +364,8 @@ onUnmounted(() => {
           <Button text size="small" :title="strings.app.rotateCCW" @click="rotatePaintCCW">↺</Button>
           <Button text size="small" :title="strings.app.rotateCW" @click="rotatePaintCW">↻</Button>
         </span>
-        <Button icon="pi pi-undo" text :disabled="!canUndo()" :title="strings.app.undo" @click="undo"/>
-        <Button icon="pi pi-replay" text :disabled="!canRedo()" :title="strings.app.redo" @click="redo"/>
+        <Button text size="small" class="undo-redo-btn" :disabled="!canUndo()" :title="strings.app.undo" @click="undo">↶</Button>
+        <Button text size="small" class="undo-redo-btn" :disabled="!canRedo()" :title="strings.app.redo" @click="redo">↷</Button>
         <Button icon="pi pi-directions" :text="!editor.layerOffsetMode" :disabled="!editor.mapData"
                 :title="strings.app.layerOffset" @click="toggleLayerOffsetMode"/>
         <span class="zoom-group">
@@ -317,8 +380,8 @@ onUnmounted(() => {
         <Button icon="pi pi-sparkles" text :disabled="!editor.mapData" :title="strings.app.autoMapTitle" @click="onAutoMap"/>
         <Button icon="pi pi-map" text :disabled="!editor.mapData" :title="strings.app.mapProperties"
                 @click="showMapPropertiesDialog = true"/>
-        <Button icon="pi pi-plus" text :title="strings.app.newMap" @click="showNewMapDialog = true"/>
-        <Button icon="pi pi-folder-open" text :title="strings.app.open" @click="onOpen"/>
+        <SplitButton icon="pi pi-plus" text :model="newMapMenuItems" :title="strings.app.newMap" @click="showNewMapDialog = true"/>
+        <SplitButton icon="pi pi-folder-open" text :model="openMenuItems" :title="strings.app.open" @click="onOpen"/>
         <Button icon="pi pi-save" text :disabled="!editor.mapData" :title="strings.app.save" @click="onSave"/>
         <Button icon="pi pi-copy" text :disabled="!editor.mapData" :title="strings.app.saveAs" @click="onSaveAs"/>
         <Button icon="pi pi-clone" text :disabled="editor.documents.length < 2" :title="strings.app.saveAll" @click="onSaveAll"/>
@@ -333,14 +396,14 @@ onUnmounted(() => {
         <MapCanvas/>
       </SplitterPanel>
       <SplitterPanel :size="28" :minSize="18">
-        <Splitter layout="vertical" class="sidebar">
-          <SplitterPanel :size="35" :minSize="15">
+        <Splitter :key="sidebarKey" layout="vertical" class="sidebar">
+          <SplitterPanel :size="sidebarSizes[0]" :minSize="editor.panelsCollapsed.palette ? 4 : 15">
             <TilesetPalette/>
           </SplitterPanel>
-          <SplitterPanel :size="30" :minSize="15">
+          <SplitterPanel :size="sidebarSizes[1]" :minSize="editor.panelsCollapsed.layers ? 4 : 15">
             <LayersPanel/>
           </SplitterPanel>
-          <SplitterPanel :size="35" :minSize="15">
+          <SplitterPanel :size="sidebarSizes[2]" :minSize="editor.panelsCollapsed.properties ? 4 : 15">
             <PropertiesPanel/>
           </SplitterPanel>
         </Splitter>
@@ -348,6 +411,7 @@ onUnmounted(() => {
     </Splitter>
 
     <NewMapDialog v-model:visible="showNewMapDialog"/>
+    <NewProjectDialog v-model:visible="showNewProjectDialog"/>
     <MapPropertiesDialog v-model:visible="showMapPropertiesDialog"/>
     <SettingsDialog v-model:visible="showSettingsDialog"/>
     <Toast position="bottom-right"/>
@@ -456,6 +520,16 @@ onUnmounted(() => {
 .flip-group .p-button.active {
   background: var(--p-primary-color, #6366f1);
   color: var(--p-primary-contrast-color, #fff);
+}
+
+/* Mismo criterio que el flip-group de arriba: texto plano en vez de icono,
+   porque pi-undo/pi-replay (primeicons 7.0.0) resultaron ser EL MISMO glifo
+   -- confirmado mirando una captura de cerca, no solo un gusto de el -- asi
+   que un boton de solo-icono los volvia indistinguibles. ↶/↷ son un par
+   espejado real, distinto a proposito de ↺/↻ (ya usados mas a la izquierda
+   para rotar) para no crear una confusion nueva entre 4 botones seguidos. */
+.undo-redo-btn {
+  font-size: 1.05rem;
 }
 
 .body {

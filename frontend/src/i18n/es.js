@@ -12,9 +12,11 @@ export const es = {
     tileSizeLabel: 'Tamaño de tile (px)',
     singleImage: 'Imagen única',
     collection: 'Colección de imágenes',
+    noTilesetYet: 'Sin tileset todavía',
     addProperty: 'Agregar propiedad',
     namePlaceholder: 'nombre',
     noProperties: 'Sin propiedades',
+    delete: 'Eliminar',
   },
   app: {
     tools: {
@@ -40,8 +42,11 @@ export const es = {
     rotateCCW: 'Rotar 90° antihorario',
     rotateCW: 'Rotar 90° horario',
     undo: 'Deshacer (Ctrl+Z)',
-    redo: 'Rehacer (Ctrl+Shift+Z)',
+    redo: 'Rehacer (Ctrl+Y o Ctrl+Shift+Z)',
     layerOffset: 'Desplazar la capa activa (arrastrar sobre el mapa)',
+    panelTileset: 'Tileset',
+    panelLayers: 'Capas',
+    panelProperties: 'Propiedades',
     zoomOut: 'Alejar (Ctrl+-)',
     zoomReset: 'Restablecer zoom (Ctrl+0)',
     zoomIn: 'Acercar (Ctrl++, o Ctrl+rueda)',
@@ -49,6 +54,8 @@ export const es = {
     autoMapTitle: 'Aplicar un mapa de reglas de auto-mapeo a este mapa',
     mapProperties: 'Propiedades del mapa',
     newMap: 'Mapa nuevo',
+    newProject: 'Proyecto nuevo',
+    openProject: 'Abrir proyecto',
     open: 'Abrir',
     save: 'Guardar',
     saveAs: 'Guardar como',
@@ -71,6 +78,7 @@ export const es = {
   documentTabs: {
     untitledMap: 'Mapa sin título',
     closeTab: 'Cerrar mapa',
+    projectTooltip: (name) => `Proyecto: ${name}`,
   },
   layersPanel: {
     addTileLayer: 'Agregar capa de tiles',
@@ -87,6 +95,12 @@ export const es = {
   mapCanvas: {
     empty: 'Crea o abre un mapa para empezar',
     defaultTextObject: 'Texto',
+    contextUndo: 'Deshacer',
+    contextRedo: 'Rehacer',
+    contextCut: 'Cortar',
+    contextCopy: 'Copiar',
+    contextPaste: 'Pegar',
+    contextDeselect: 'Deseleccionar',
   },
   minimapOverlay: {
     title: 'Haz clic para saltar a esa parte del mapa',
@@ -109,12 +123,20 @@ export const es = {
     mapSizeLabel: 'Tamaño del mapa (tiles)',
     chooseImageAndCreate: 'Elegir imagen y crear',
     chooseImagesAndCreate: 'Elegir imágenes y crear',
+    createLabel: 'Crear',
   },
   addTilesetDialog: {
     header: 'Agregar tileset',
     collectionHint: 'Una imagen por tile (ej. un edificio por archivo), cada una con su propio tamaño — se elige a continuación.',
     chooseImageAndAdd: 'Elegir imagen y agregar',
     chooseImagesAndAdd: 'Elegir imágenes y agregar',
+  },
+  newProjectDialog: {
+    header: 'Proyecto nuevo',
+    nameLabel: 'Nombre del proyecto',
+    namePlaceholder: 'Mi juego',
+    hint: 'Los mapas, tilesets e imágenes que creas en este proyecto se guardan cada uno en su propia carpeta en vez de todos mezclados. Igual puedes crear o abrir mapas sueltos sin proyecto cuando quieras.',
+    create: 'Crear proyecto',
   },
   propertiesPanel: {
     noSelection: 'Sin selección',
@@ -160,6 +182,7 @@ export const es = {
     cornerTopRight: 'Esquina superior derecha',
     cornerBottomLeft: 'Esquina inferior izquierda',
     cornerBottomRight: 'Esquina inferior derecha',
+    terrainSetsHeader: 'Terrain Sets',
     defaultTerrainSetName: 'Terreno',
     noTerrainSet: 'Sin Terrain Set',
     newTerrainSet: 'Nuevo Terrain Set',
@@ -178,6 +201,15 @@ export const es = {
     collisionCount: (count) => `${count} forma(s) de colisión`,
     noCollision: 'Sin colisión',
     editCollision: 'Editar colisión',
+    deleteTileset: 'Eliminar este tileset',
+    deleteTilesetHeader: 'Eliminar tileset',
+    deleteTilesetMessage: (name, affected, everSaved, sharedWith) => {
+      let msg = `¿Eliminar "${name}"?`
+      if (affected > 0) msg += ` Se van a vaciar ${affected} celda(s) pintada(s) con él (se puede deshacer).`
+      if (everSaved) msg += ' Su archivo y su imagen también se van a borrar del disco si ya existían ahí — esa parte no se puede deshacer.'
+      if (sharedWith.length) msg += ` También lo usa(n) el/los mapa(s) abierto(s): ${sharedWith.join(', ')}.`
+      return msg
+    },
   },
   settingsDialog: {
     header: 'Configuración',

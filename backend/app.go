@@ -222,26 +222,42 @@ func buildCollectionTilesetBundle(imagePaths []string) (TilesetBundle, error) {
 	return TilesetBundle{Tileset: tileset, TileImageURLs: tileImageURLs}, nil
 }
 
-// NewMap arma un mapa nuevo, vacio, de una sola capa, con un unico tileset a
-// partir de una imagen ya elegida por el usuario (o de varias, para uno de
-// coleccion). Para sumarle mas tilesets despues a este mismo mapa, ver
-// AddTileset.
+// NewMap arma un mapa nuevo, vacio, de una sola capa. Si params trae una
+// imagen (o varias, para uno de coleccion) arranca con un tileset ya armado,
+// igual que antes; si no trae ninguna, arranca sin tilesets (TileSets queda
+// en []), para poder crear un mapa/proyecto sin verse obligado a elegir una
+// imagen en ese mismo momento -- se le pueden ir sumando despues con
+// AddTileset. En ese caso el tamano de tile del mapa sale directo de
+// params.TileWidth/TileHeight (no hay tileset del que sacarlo todavia).
 func (a *App) NewMap(params NewMapParams) (*EditorState, error) {
-	var bundle TilesetBundle
-	var err error
-	if len(params.TilesetImagePaths) > 0 {
-		bundle, err = buildCollectionTilesetBundle(params.TilesetImagePaths)
-	} else {
-		bundle, err = buildSingleImageTilesetBundle(params.TilesetImagePath, params.TileWidth, params.TileHeight)
-	}
-	if err != nil {
-		return nil, err
-	}
+	noTileset := params.TilesetImagePath == "" && len(params.TilesetImagePaths) == 0
 
-	// El tamano de tile del mapa en si lo marca su primer tileset; si es de
-	// coleccion, no hay un tamano "real" uniforme, asi que se usa el nominal
-	// (el maximo de sus imagenes) que ya calculo buildCollectionTilesetBundle.
-	tileWidth, tileHeight := bundle.Tileset.TileWidth, bundle.Tileset.TileHeight
+	var bundles []TilesetBundle
+	var tileSets []mapjson.TilesetRef
+	tileWidth, tileHeight := params.TileWidth, params.TileHeight
+
+	if !noTileset {
+		var bundle TilesetBundle
+		var err error
+		if len(params.TilesetImagePaths) > 0 {
+			bundle, err = buildCollectionTilesetBundle(params.TilesetImagePaths)
+		} else {
+			bundle, err = buildSingleImageTilesetBundle(params.TilesetImagePath, params.TileWidth, params.TileHeight)
+		}
+		if err != nil {
+			return nil, err
+		}
+		// El tamano de tile del mapa en si lo marca su primer tileset; si es
+		// de coleccion, no hay un tamano "real" uniforme, asi que se usa el
+		// nominal (el maximo de sus imagenes) que ya calculo
+		// buildCollectionTilesetBundle.
+		tileWidth, tileHeight = bundle.Tileset.TileWidth, bundle.Tileset.TileHeight
+		bundles = []TilesetBundle{bundle}
+		tileSets = []mapjson.TilesetRef{{FirstGid: 1, Source: bundle.Tileset.Name + ".json"}}
+	} else {
+		bundles = []TilesetBundle{}
+		tileSets = []mapjson.TilesetRef{}
+	}
 
 	emptyData := make([]int, params.MapWidth*params.MapHeight)
 	mapData := mapjson.Map{
@@ -270,12 +286,10 @@ func (a *App) NewMap(params NewMapParams) (*EditorState, error) {
 				Visible: true,
 			},
 		},
-		TileSets: []mapjson.TilesetRef{
-			{FirstGid: 1, Source: bundle.Tileset.Name + ".json"},
-		},
+		TileSets: tileSets,
 	}
 
-	return &EditorState{MapData: mapData, Tilesets: []TilesetBundle{bundle}}, nil
+	return &EditorState{MapData: mapData, Tilesets: bundles}, nil
 }
 
 // AddTilesetParams son los datos para sumarle un tileset mas a un mapa que
@@ -335,9 +349,6 @@ func loadMapAndTilesets(mapPath string) (mapjson.Map, []mapjson.Tileset, error) 
 	if err := json.Unmarshal(mapBytes, &mapData); err != nil {
 		return mapjson.Map{}, nil, fmt.Errorf("map doesn't have the expected format: %w", err)
 	}
-	if len(mapData.TileSets) == 0 {
-		return mapjson.Map{}, nil, fmt.Errorf("map doesn't reference any tileset")
-	}
 
 	tilesets := make([]mapjson.Tileset, len(mapData.TileSets))
 	for i, ref := range mapData.TileSets {
@@ -396,40 +407,85 @@ func (a *App) OpenMap(mapPath string) (*EditorState, error) {
 	return &EditorState{MapData: mapData, Tilesets: bundles}, nil
 }
 
-// SaveMap escribe el mapa y todos sus tilesets (con sus imagenes), en la
-// carpeta del archivo de mapa elegido.
-func (a *App) SaveMap(mapPath string, state EditorState) error {
-	if len(state.MapData.TileSets) == 0 {
-		return fmt.Errorf("map doesn't reference any tileset")
-	}
+// ProjectLayout dice, al guardar, en que subcarpetas poner los tilesets y las
+// imagenes nuevas en vez de dejarlos todos planos al lado del mapa.
+// ProjectRoot vacio (mapa suelto, sin proyecto) reproduce el comportamiento
+// de siempre: tilesets e imagenes van al lado del propio archivo de mapa.
+type ProjectLayout struct {
+	ProjectRoot string `json:"projectRoot"`
+	TilesetsDir string `json:"tilesetsDir"`
+	ImagesDir   string `json:"imagesDir"`
+}
+
+// SaveMap escribe el mapa y todos sus tilesets (con sus imagenes). Sin
+// proyecto (layout.ProjectRoot vacio), todo va a la carpeta del archivo de
+// mapa, como siempre; con un proyecto, los tilesets van a
+// layout.ProjectRoot/layout.TilesetsDir y las imagenes a
+// layout.ProjectRoot/layout.ImagesDir, y Source/Image en el json quedan como
+// rutas relativas (con ".." si hace falta) -- la lectura (loadMapAndTilesets/
+// OpenMap) no necesita saber nada de esto, filepath.Join ya resuelve bien
+// cualquier ".." que haga falta.
+func (a *App) SaveMap(mapPath string, state EditorState, layout ProjectLayout) error {
 	if len(state.Tilesets) != len(state.MapData.TileSets) {
 		return fmt.Errorf("map references %d tileset(s) but %d arrived", len(state.MapData.TileSets), len(state.Tilesets))
 	}
 
-	mapBytes, err := json.MarshalIndent(state.MapData, "", "  ")
-	if err != nil {
+	mapDir := filepath.Dir(mapPath)
+	tilesetsRoot := mapDir
+	imagesRoot := mapDir
+	if layout.ProjectRoot != "" {
+		tilesetsRoot = filepath.Join(layout.ProjectRoot, layout.TilesetsDir)
+		imagesRoot = filepath.Join(layout.ProjectRoot, layout.ImagesDir)
+	}
+	if err := os.MkdirAll(tilesetsRoot, 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(mapPath, mapBytes, 0o644); err != nil {
+	if err := os.MkdirAll(imagesRoot, 0o755); err != nil {
 		return err
 	}
 
-	mapDir := filepath.Dir(mapPath)
 	for i, bundle := range state.Tilesets {
-		tilesetPath := filepath.Join(mapDir, state.MapData.TileSets[i].Source)
+		tilesetAbsPath := filepath.Join(tilesetsRoot, bundle.Tileset.Name+".json")
+		relSource, err := filepath.Rel(mapDir, tilesetAbsPath)
+		if err != nil {
+			return err
+		}
+		state.MapData.TileSets[i].Source = filepath.ToSlash(relSource)
+
+		// Source/Image relativo hay que calcularlo ANTES de serializar el
+		// tileset mas abajo, si no se guardaria el nombre viejo (plano).
+		if bundle.Tileset.Image != "" {
+			relImage, err := filepath.Rel(tilesetsRoot, filepath.Join(imagesRoot, bundle.Tileset.Image))
+			if err != nil {
+				return err
+			}
+			bundle.Tileset.Image = filepath.ToSlash(relImage)
+		}
+		for ti := range bundle.Tileset.Tiles {
+			// Un tile de un tileset de imagen unica puede no tener imagen
+			// propia (solo metadata de animacion) -- no inventarle una.
+			if bundle.Tileset.Tiles[ti].Image == "" {
+				continue
+			}
+			relImage, err := filepath.Rel(tilesetsRoot, filepath.Join(imagesRoot, bundle.Tileset.Tiles[ti].Image))
+			if err != nil {
+				return err
+			}
+			bundle.Tileset.Tiles[ti].Image = filepath.ToSlash(relImage)
+		}
+
 		tilesetBytes, err := json.MarshalIndent(bundle.Tileset, "", "  ")
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(tilesetPath, tilesetBytes, 0o644); err != nil {
+		if err := os.WriteFile(tilesetAbsPath, tilesetBytes, 0o644); err != nil {
 			return err
 		}
 
-		tilesetDir := filepath.Dir(tilesetPath)
 		if bundle.Tileset.Image != "" {
 			if bundle.TilesetImageURL != "" {
-				imagePath := filepath.Join(tilesetDir, bundle.Tileset.Image)
-				if err := writeDataURL(bundle.TilesetImageURL, imagePath); err != nil {
+				imageAbsPath := filepath.Join(tilesetsRoot, bundle.Tileset.Image)
+				if err := writeDataURL(bundle.TilesetImageURL, imageAbsPath); err != nil {
 					return fmt.Errorf("couldn't save tileset image %q: %w", bundle.Tileset.Name, err)
 				}
 			}
@@ -441,10 +497,58 @@ func (a *App) SaveMap(mapPath string, state EditorState) error {
 			if url == "" {
 				continue
 			}
-			imagePath := filepath.Join(tilesetDir, tile.Image)
-			if err := writeDataURL(url, imagePath); err != nil {
+			imageAbsPath := filepath.Join(tilesetsRoot, tile.Image)
+			if err := writeDataURL(url, imageAbsPath); err != nil {
 				return fmt.Errorf("couldn't save tile image %q: %w", tile.Image, err)
 			}
+		}
+	}
+
+	mapBytes, err := json.MarshalIndent(state.MapData, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(mapPath, mapBytes, 0o644)
+}
+
+// DeleteTilesetFilesParams son los datos para borrar del disco el archivo de
+// un tileset y su o sus imagenes -- se llama SOLO despues de que el usuario
+// confirma en el dialogo del frontend, nunca antes. Si MapPath esta vacio (el
+// mapa todavia no se guardo nunca) el frontend ni siquiera llama a esto.
+type DeleteTilesetFilesParams struct {
+	MapPath string          `json:"mapPath"`
+	Source  string          `json:"source"` // mapData.tilesets[i].source tal cual estaba
+	Tileset mapjson.Tileset `json:"tileset"`
+}
+
+// DeleteTilesetFiles borra el archivo de tileset y su o sus imagenes,
+// resolviendo las rutas exactamente igual que loadMapAndTilesets/OpenMap
+// (para borrar justo el archivo que si no se borrara se volveria a leer
+// despues). Que un archivo ya no exista no es error: el tileset puede haberse
+// agregado despues del ultimo guardado y nunca haber llegado a existir.
+func (a *App) DeleteTilesetFiles(params DeleteTilesetFilesParams) error {
+	tilesetPath := filepath.Join(filepath.Dir(params.MapPath), params.Source)
+	tilesetDir := filepath.Dir(tilesetPath)
+
+	removeIfExists := func(p string) error {
+		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+
+	if err := removeIfExists(tilesetPath); err != nil {
+		return err
+	}
+	if params.Tileset.Image != "" {
+		return removeIfExists(filepath.Join(tilesetDir, params.Tileset.Image))
+	}
+	for _, tile := range params.Tileset.Tiles {
+		if tile.Image == "" {
+			continue
+		}
+		if err := removeIfExists(filepath.Join(tilesetDir, tile.Image)); err != nil {
+			return err
 		}
 	}
 	return nil
