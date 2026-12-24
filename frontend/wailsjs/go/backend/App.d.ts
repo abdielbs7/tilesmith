@@ -16,6 +16,8 @@ export function PickMapFileToOpen():Promise<string>;
 
 export function PickMapSaveLocation(arg1:string):Promise<string>;
 
+export function PickPropertyFile():Promise<string>;
+
 export function PickTilesetImage():Promise<string>;
 
 export function PickTilesetImages():Promise<Array<string>>;

@@ -30,6 +30,10 @@ export function PickMapSaveLocation(arg1) {
   return window['go']['backend']['App']['PickMapSaveLocation'](arg1);
 }
 
+export function PickPropertyFile() {
+  return window['go']['backend']['App']['PickPropertyFile']();
+}
+
 export function PickTilesetImage() {
   return window['go']['backend']['App']['PickTilesetImage']();
 }

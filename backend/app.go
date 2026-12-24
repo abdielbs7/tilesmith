@@ -116,6 +116,24 @@ func (a *App) PickMapSaveLocation(defaultFileName string) (string, error) {
 	})
 }
 
+// PickPropertyFile abre el dialogo nativo para elegir el archivo de una
+// propiedad personalizada de tipo "file": a diferencia de los dialogos de
+// arriba, no filtra por extension porque esta propiedad puede apuntar a
+// cualquier cosa (un sonido, un script, lo que sea que use el juego que lea
+// este mapa) -- Tilesmith solo guarda la ruta, nunca abre el archivo. Se
+// guarda la ruta ABSOLUTA tal cual la devuelve el dialogo (a diferencia de
+// la imagen de un tileset, que se guarda relativa como solo el nombre de
+// archivo -- ver filepath.Base en NewMap/AddTileset): un archivo de
+// propiedad puede estar en cualquier carpeta, no se puede asumir que esta al
+// lado del mapa, y relativizarlo bien (con el mapa todavia sin guardar,
+// moviendolo despues, etc.) es un problema aparte que queda afuera de esta
+// vuelta -- recorte explicito de alcance, no bug.
+func (a *App) PickPropertyFile() (string, error) {
+	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "Choose file",
+	})
+}
+
 // buildSingleImageTilesetBundle arma un tileset de imagen unica (una grilla
 // recortada de un solo archivo) a partir de la imagen y el tamano de tile
 // elegidos. Lo usan tanto NewMap como AddTileset.

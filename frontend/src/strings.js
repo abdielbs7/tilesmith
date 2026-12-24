@@ -130,6 +130,8 @@ export const strings = {
     sizePx: 'Size (px)',
     opacity: (percent) => `Opacity: ${percent}%`,
     properties: 'Properties',
+    filePathPlaceholder: 'path/to/file',
+    browseFile: 'Browse…',
   },
   tileCollisionDialog: {
     header: 'Tile collision',

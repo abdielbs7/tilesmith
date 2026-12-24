@@ -12,6 +12,7 @@ import {
   propertiesOwner,
   addProperty,
   removeProperty,
+  pickPropertyFileValue,
   beginSnapshotEdit,
   endSnapshotEdit,
 } from '../store/editor'
@@ -33,7 +34,7 @@ function onFocusOut(ev) {
   endSnapshotEdit()
 }
 
-const typeOptions = ['string', 'int', 'float', 'bool']
+const typeOptions = ['string', 'int', 'float', 'bool', 'color', 'file']
 
 const owner = computed(() => propertiesOwner())
 const isObject = computed(() => activeLayer()?.type === 'objectgroup' && editor.selectedObjectIndex !== null)
@@ -61,6 +62,7 @@ const opacityPercent = computed({
 function onTypeChange(prop) {
   if (prop.type === 'bool') prop.value = false
   else if (prop.type === 'int' || prop.type === 'float') prop.value = 0
+  else if (prop.type === 'color') prop.value = '#ff0000'
   else prop.value = ''
 }
 </script>
@@ -106,6 +108,11 @@ function onTypeChange(prop) {
         <InputNumber v-else-if="prop.type === 'float'" v-model="prop.value" size="small" class="prop-value"
                      :min-fraction-digits="0" :max-fraction-digits="4" :use-grouping="false" fluid/>
         <Checkbox v-else-if="prop.type === 'bool'" v-model="prop.value" binary class="prop-value"/>
+        <input v-else-if="prop.type === 'color'" v-model="prop.value" type="color" class="color-input prop-value"/>
+        <div v-else-if="prop.type === 'file'" class="prop-value file-value">
+          <InputText v-model="prop.value" size="small" :placeholder="strings.propertiesPanel.filePathPlaceholder"/>
+          <Button icon="pi pi-folder-open" text size="small" :title="strings.propertiesPanel.browseFile" @click="pickPropertyFileValue(prop)"/>
+        </div>
         <Button icon="pi pi-trash" text size="small" @click="removeProperty(index)"/>
       </div>
       <p v-if="!(owner.properties || []).length" class="empty small">{{ strings.common.noProperties }}</p>
@@ -187,6 +194,17 @@ function onTypeChange(prop) {
 }
 
 .prop-value {
+  flex: 1;
+  min-width: 0;
+}
+
+.file-value {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.file-value :deep(.p-inputtext) {
   flex: 1;
   min-width: 0;
 }
