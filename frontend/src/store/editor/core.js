@@ -1,0 +1,132 @@
+// core.js es la base de todo el store: el objeto reactivo `editor` en si, el
+// manejo de "campos por documento" que permite el multidocumento (guardar y
+// restaurar un grupo de campos al cambiar de pestaña), y los dos getters que
+// usa practicamente cualquier otro modulo de este store (activeLayer,
+// activeTileset). Ningun otro archivo de esta carpeta le importa nada a este
+// -- es la hoja del arbol de dependencias, todos los demas cuelgan de aca.
+import {reactive} from 'vue'
+
+// --- Multidocumento ---------------------------------------------------------
+// Todo el estado de "el mapa que se esta editando ahora" vive en los campos
+// planos de `editor` de abajo (mapData, tilesets, history, zoom, etc.), asi
+// ningun componente que ya los lee/escribe por nombre (MapCanvas.vue,
+// TilesetPalette.vue, LayersPanel.vue, etc.) tiene que cambiar. Lo que permite
+// el multidocumento es que esos campos se pueden GUARDAR a un costado (en
+// editor.documents) y volver a traer: cambiar de pestaña es volcar los campos
+// planos actuales a documents[activeDocumentIndex] y despues copiar
+// documents[nuevoIndex] de vuelta a los campos planos -- la misma
+// reasignacion en bloque que ya usaba applyState() para Nuevo/Abrir (ahora
+// buildDocFromState en documents.js), que ya se sabe dispara bien la recarga
+// de imagenes de MapCanvas.vue/TilesetPalette.vue (miran una reasignacion
+// superficial de editor.mapData, no una mutacion profunda).
+//
+// tool/objectTool NO estan aca: confirmado contra la fuente real de Tiled
+// (src/tiled/mapeditor.h, mSelectedTool es un campo del editor, no del
+// documento) que la herramienta elegida se mantiene al cambiar de pestaña.
+const DOC_FIELDS = [
+  'mapData', 'tilesets', 'activeTilesetIndex', 'selectedGid', 'currentMapPath',
+  'paintFlipH', 'paintFlipV', 'paintFlipD',
+  'activeWangSetIndex', 'terrainEditMode', 'paintTerrainColorIndex',
+  'activeLayerIndex', 'selectedObjectIndex', 'selection', 'clipboard',
+  'layerOffsetMode', 'history', 'zoom', 'paletteZoom', 'viewport', 'centerRequest',
+  'dirty',
+]
+
+export function freshDocDefaults() {
+  return {
+    mapData: null,
+    // Un bundle por tileset que referencia el mapa (mapData.tilesets[i]), en
+    // el mismo orden: {tileset, tilesetImageDataUrl, tileImageUrls}. Un mapa
+    // puede tener mas de uno (ej. un tileset de piso y otro de edificios).
+    tilesets: [],
+    // Cual de editor.tilesets se esta usando para pintar ahora mismo; lo
+    // cambia la pestaña activa en TilesetPalette.vue.
+    activeTilesetIndex: 0,
+    selectedGid: 0,
+    currentMapPath: '',
+    // Orientacion que se le estampa al tile elegido al pintar (pincel, balde,
+    // relleno rectangular y objeto-tile) -- mismos 3 bits que usa Tiled real
+    // (ver FLIP_H/V/D en paint-orientation.js), independientes del tile en si:
+    // se mantienen al cambiar de tile para poder pintar varios seguidos con
+    // la misma vuelta.
+    paintFlipH: false,
+    paintFlipV: false,
+    paintFlipD: false,
+    // Terrain Sets: que WangSet del tileset activo se esta autorando/pintando,
+    // modo autoria ("Definir terreno", overlay de esquinas en la paleta) y con
+    // que color de terreno pinta la herramienta 'terrain' (indice 1-based
+    // dentro de wangset.colors, 0 = ninguno elegido todavia).
+    activeWangSetIndex: 0,
+    terrainEditMode: false,
+    paintTerrainColorIndex: 0,
+    activeLayerIndex: 0,
+    selectedObjectIndex: null,
+    // {cells: [index, ...]} en la capa de tiles activa, o null. No necesariamente
+    // un rectangulo relleno: la varita magica y "seleccionar igual" producen
+    // formas sueltas, por eso se guarda como lista de indices y no como
+    // esquinas de un rectangulo.
+    selection: null,
+    clipboard: null, // {width, height, data}-- data[i] es un gid, o null si esa celda no estaba seleccionada (no se toca al pegar)
+    // Modo aparte, no un tool de tile/objeto mas: aplica a la capa activa sea
+    // cual sea su tipo (layer.x/y existe en capas de tiles y de objetos por
+    // igual), asi que conviene un interruptor propio en vez de duplicarlo en
+    // las dos listas de herramientas.
+    layerOffsetMode: false,
+    history: {past: [], future: []},
+    zoom: 2,
+    paletteZoom: 2,
+    // Estado del scroll del canvas, para que el minimapa pueda dibujar el
+    // rectangulo de "que parte se esta viendo" sin acceso directo al DOM de
+    // MapCanvas.vue (son componentes hermanos).
+    viewport: {scrollLeft: 0, scrollTop: 0, clientWidth: 0, clientHeight: 0},
+    // Pedido de "centrar la vista aca" desde el minimapa; MapCanvas.vue lo
+    // escucha y mueve su propio scroll. Un objeto nuevo en cada pedido (en vez
+    // de mutar uno existente) para que un watch sin deep lo detecte siempre,
+    // incluso si se pide centrar dos veces seguidas en el mismo lugar.
+    centerRequest: null,
+    // true = el documento cambio desde el ultimo guardado (o desde que se
+    // creo/abrio, si nunca se guardo). Booleano simple, a diferencia del
+    // sistema exacto de Tiled real (que detecta volver justo al punto
+    // guardado deshaciendo y se marca limpio de nuevo) -- recorte explicito.
+    dirty: false,
+  }
+}
+
+export const editor = reactive({
+  tool: 'stamp', // 'stamp' | 'eraser' | 'bucket' | 'rectfill' | 'select' | 'magicwand' | 'selectsame', para capas de tiles
+  objectTool: 'select', // 'select' | 'rect' | 'point' | 'ellipse' | 'text' | 'tileobject', para capas de objetos
+  // Documentos abiertos (uno por pestaña). El activo vive duplicado: su
+  // estado "de verdad" son los campos planos de este mismo objeto (abajo),
+  // documents[activeDocumentIndex] queda con una copia vieja hasta la
+  // proxima vez que se cambie de pestaña o se cierre alguno -- ver
+  // snapshotDocFields/restoreDocFields mas abajo.
+  documents: [],
+  activeDocumentIndex: -1,
+  ...freshDocDefaults(),
+})
+
+export function snapshotDocFields() {
+  const doc = {}
+  for (const key of DOC_FIELDS) doc[key] = editor[key]
+  return doc
+}
+
+export function restoreDocFields(doc) {
+  for (const key of DOC_FIELDS) editor[key] = doc[key]
+}
+
+// markDirty se llama en los puntos donde el codigo ya centraliza toda
+// mutacion real del documento activo (fin de un trazo, fin de un snapshot de
+// undo, auto-mapeo) -- ver esos sitios en history.js/automap.js, no hace
+// falta llamarla a mano en cada funcion que edita algo.
+export function markDirty() {
+  editor.dirty = true
+}
+
+export function activeLayer() {
+  return editor.mapData?.layers[editor.activeLayerIndex] ?? null
+}
+
+export function activeTileset() {
+  return editor.tilesets[editor.activeTilesetIndex] ?? null
+}
