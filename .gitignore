@@ -1,9 +1,6 @@
 build/bin
-build/linux/Tilesmith.AppDir
-build/linux/*.AppImage
 build/linux/deb
 build/linux/*.deb
-appimagetool.AppImage
 node_modules
 frontend/dist
 frontend/package.json.md5
