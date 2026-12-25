@@ -49,6 +49,14 @@ type TilesetBundle struct {
 	Tileset         mapjson.Tileset   `json:"tileset"`
 	TilesetImageURL string            `json:"tilesetImageDataUrl,omitempty"`
 	TileImageURLs   map[string]string `json:"tileImageUrls,omitempty"`
+	// ImageSubdir es la subcarpeta (relativa a la carpeta de imagenes del
+	// proyecto) donde vive la imagen de este tileset, ej. "piso" para que
+	// termine en assets/piso/ en vez de suelta en la raiz de assets/. Nunca se
+	// escribe dentro del .json del tileset (es bookkeeping de Tilesmith, no
+	// del formato Tiled); al reabrir un mapa de proyecto, OpenMap la
+	// reconstruye comparando la carpeta real de la imagen contra
+	// layout.ImagesDir, asi que no hace falta guardarla en ningun lado aparte.
+	ImageSubdir string `json:"imageSubdir,omitempty"`
 }
 
 // EditorState es todo lo que necesita el frontend para mostrar y seguir
@@ -96,20 +104,27 @@ func (a *App) PickTilesetImages() ([]string, error) {
 }
 
 // PickMapFileToOpen abre el dialogo nativo para elegir un mapa existente.
-func (a *App) PickMapFileToOpen() (string, error) {
+// defaultDirectory, si no esta vacio, hace que el dialogo abra ahi directo
+// (ej. la raiz de un proyecto, para elegir uno de sus mapas).
+func (a *App) PickMapFileToOpen(defaultDirectory string) (string, error) {
 	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
-		Title: "Open map",
+		Title:            "Open map",
+		DefaultDirectory: defaultDirectory,
 		Filters: []runtime.FileFilter{
 			{DisplayName: "Tilesmith/Tiled maps (*.json)", Pattern: "*.json"},
 		},
 	})
 }
 
-// PickMapSaveLocation abre el dialogo nativo para elegir donde guardar el mapa.
-func (a *App) PickMapSaveLocation(defaultFileName string) (string, error) {
+// PickMapSaveLocation abre el dialogo nativo para elegir donde guardar el
+// mapa. defaultDirectory, si no esta vacio, hace que el dialogo abra ahi
+// directo (ej. la raiz de un proyecto) en vez de donde haya quedado la ultima
+// vez.
+func (a *App) PickMapSaveLocation(defaultFileName, defaultDirectory string) (string, error) {
 	return runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		Title:           "Save map",
-		DefaultFilename: defaultFileName,
+		Title:            "Save map",
+		DefaultFilename:  defaultFileName,
+		DefaultDirectory: defaultDirectory,
 		Filters: []runtime.FileFilter{
 			{DisplayName: "Map JSON (*.json)", Pattern: "*.json"},
 		},
@@ -370,10 +385,20 @@ func loadMapAndTilesets(mapPath string) (mapjson.Map, []mapjson.Tileset, error) 
 // imagenes de cada uno, todo a partir de la ruta del archivo de mapa. Cada
 // tileset puede ser de imagen unica o de coleccion por separado (ej. un
 // mapa con un tileset de piso y otro de edificios); ver TilesetBundle.
-func (a *App) OpenMap(mapPath string) (*EditorState, error) {
+// layout, si no esta vacio (mapa asociado a un proyecto), se usa solo para
+// reconstruir el ImageSubdir de cada tileset (en que subcarpeta de
+// layout.ImagesDir vive su imagen) -- la lectura en si no lo necesita,
+// filepath.Join ya resuelve cualquier ruta relativa, con subcarpetas o sin
+// ellas, igual que antes.
+func (a *App) OpenMap(mapPath string, layout ProjectLayout) (*EditorState, error) {
 	mapData, tilesets, err := loadMapAndTilesets(mapPath)
 	if err != nil {
 		return nil, err
+	}
+
+	var imagesRoot string
+	if layout.ProjectRoot != "" {
+		_, imagesRoot = resolveProjectDirs(layout, filepath.Dir(mapPath))
 	}
 
 	bundles := make([]TilesetBundle, len(tilesets))
@@ -388,23 +413,53 @@ func (a *App) OpenMap(mapPath string) (*EditorState, error) {
 			if err != nil {
 				return nil, fmt.Errorf("couldn't read image %q: %w", imagePath, err)
 			}
-			bundles[i] = TilesetBundle{Tileset: tileset, TilesetImageURL: imageURL}
+			subdir := imageSubdirOf(imagePath, imagesRoot)
+			if imagesRoot != "" {
+				// Normalizar a nombre de archivo suelto: SaveMap siempre
+				// recalcula el path relativo real a partir de Image (ya bare)
+				// + ImageSubdir, nunca al reves. Si se dejara tal cual vino de
+				// disco (con ".."/subcarpeta adentro), un segundo guardado
+				// volveria a unirlo con imagesRoot y duplicaria la ruta.
+				tileset.Image = filepath.Base(tileset.Image)
+			}
+			bundles[i] = TilesetBundle{Tileset: tileset, TilesetImageURL: imageURL, ImageSubdir: subdir}
 			continue
 		}
 
 		tileImageURLs := make(map[string]string, len(tileset.Tiles))
-		for _, tile := range tileset.Tiles {
-			imagePath := filepath.Join(tilesetDir, tile.Image)
+		var subdir string
+		for ti := range tileset.Tiles {
+			imagePath := filepath.Join(tilesetDir, tileset.Tiles[ti].Image)
 			url, err := imageAsDataURL(imagePath)
 			if err != nil {
 				return nil, fmt.Errorf("couldn't read image %q: %w", imagePath, err)
 			}
-			tileImageURLs[strconv.Itoa(tile.Id)] = url
+			tileImageURLs[strconv.Itoa(tileset.Tiles[ti].Id)] = url
+			if subdir == "" {
+				subdir = imageSubdirOf(imagePath, imagesRoot)
+			}
+			if imagesRoot != "" {
+				tileset.Tiles[ti].Image = filepath.Base(tileset.Tiles[ti].Image)
+			}
 		}
-		bundles[i] = TilesetBundle{Tileset: tileset, TileImageURLs: tileImageURLs}
+		bundles[i] = TilesetBundle{Tileset: tileset, TileImageURLs: tileImageURLs, ImageSubdir: subdir}
 	}
 
 	return &EditorState{MapData: mapData, Tilesets: bundles}, nil
+}
+
+// imageSubdirOf calcula, dada la ruta absoluta de una imagen y la carpeta de
+// imagenes del proyecto, la subcarpeta relativa donde vive (o "" si imagesRoot
+// esta vacio -- mapa sin proyecto -- o la imagen vive directo en su raiz).
+func imageSubdirOf(imagePath, imagesRoot string) string {
+	if imagesRoot == "" {
+		return ""
+	}
+	rel, err := filepath.Rel(imagesRoot, filepath.Dir(imagePath))
+	if err != nil || rel == "." {
+		return ""
+	}
+	return filepath.ToSlash(rel)
 }
 
 // ProjectLayout dice, al guardar, en que subcarpetas poner los tilesets y las
@@ -417,6 +472,18 @@ type ProjectLayout struct {
 	ImagesDir   string `json:"imagesDir"`
 }
 
+// resolveProjectDirs calcula, a partir de un layout de proyecto y la carpeta
+// del archivo de mapa, la carpeta donde van los .json de tileset y la carpeta
+// base donde van sus imagenes. Sin proyecto (layout.ProjectRoot vacio), ambas
+// son la carpeta del mapa, como siempre. La reusan SaveMap, RenameTileset y
+// OpenMap (para derivar ImageSubdir al reabrir).
+func resolveProjectDirs(layout ProjectLayout, mapDir string) (tilesetsRoot, imagesRoot string) {
+	if layout.ProjectRoot == "" {
+		return mapDir, mapDir
+	}
+	return filepath.Join(layout.ProjectRoot, layout.TilesetsDir), filepath.Join(layout.ProjectRoot, layout.ImagesDir)
+}
+
 // SaveMap escribe el mapa y todos sus tilesets (con sus imagenes). Sin
 // proyecto (layout.ProjectRoot vacio), todo va a la carpeta del archivo de
 // mapa, como siempre; con un proyecto, los tilesets van a
@@ -425,39 +492,46 @@ type ProjectLayout struct {
 // rutas relativas (con ".." si hace falta) -- la lectura (loadMapAndTilesets/
 // OpenMap) no necesita saber nada de esto, filepath.Join ya resuelve bien
 // cualquier ".." que haga falta.
-func (a *App) SaveMap(mapPath string, state EditorState, layout ProjectLayout) error {
+//
+// Devuelve el EditorState final, con mapData.tilesets[i].source y
+// tileset.image/tile.image ya actualizados a lo que de verdad se escribio en
+// disco: sin esto, el frontend se quedaria con los nombres viejos (planos,
+// sin carpeta) hasta que cerrara y reabriera el mapa, y cualquier accion
+// posterior en la misma sesion (borrar, renombrar) resolveria mal la ruta del
+// archivo real.
+func (a *App) SaveMap(mapPath string, state EditorState, layout ProjectLayout) (*EditorState, error) {
 	if len(state.Tilesets) != len(state.MapData.TileSets) {
-		return fmt.Errorf("map references %d tileset(s) but %d arrived", len(state.MapData.TileSets), len(state.Tilesets))
+		return nil, fmt.Errorf("map references %d tileset(s) but %d arrived", len(state.MapData.TileSets), len(state.Tilesets))
 	}
 
 	mapDir := filepath.Dir(mapPath)
-	tilesetsRoot := mapDir
-	imagesRoot := mapDir
-	if layout.ProjectRoot != "" {
-		tilesetsRoot = filepath.Join(layout.ProjectRoot, layout.TilesetsDir)
-		imagesRoot = filepath.Join(layout.ProjectRoot, layout.ImagesDir)
-	}
+	tilesetsRoot, imagesRootBase := resolveProjectDirs(layout, mapDir)
 	if err := os.MkdirAll(tilesetsRoot, 0o755); err != nil {
-		return err
+		return nil, err
 	}
-	if err := os.MkdirAll(imagesRoot, 0o755); err != nil {
-		return err
+	if err := os.MkdirAll(imagesRootBase, 0o755); err != nil {
+		return nil, err
 	}
 
 	for i, bundle := range state.Tilesets {
 		tilesetAbsPath := filepath.Join(tilesetsRoot, bundle.Tileset.Name+".json")
 		relSource, err := filepath.Rel(mapDir, tilesetAbsPath)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		state.MapData.TileSets[i].Source = filepath.ToSlash(relSource)
+
+		imagesRoot := filepath.Join(imagesRootBase, bundle.ImageSubdir)
+		if err := os.MkdirAll(imagesRoot, 0o755); err != nil {
+			return nil, err
+		}
 
 		// Source/Image relativo hay que calcularlo ANTES de serializar el
 		// tileset mas abajo, si no se guardaria el nombre viejo (plano).
 		if bundle.Tileset.Image != "" {
 			relImage, err := filepath.Rel(tilesetsRoot, filepath.Join(imagesRoot, bundle.Tileset.Image))
 			if err != nil {
-				return err
+				return nil, err
 			}
 			bundle.Tileset.Image = filepath.ToSlash(relImage)
 		}
@@ -469,46 +543,52 @@ func (a *App) SaveMap(mapPath string, state EditorState, layout ProjectLayout) e
 			}
 			relImage, err := filepath.Rel(tilesetsRoot, filepath.Join(imagesRoot, bundle.Tileset.Tiles[ti].Image))
 			if err != nil {
-				return err
+				return nil, err
 			}
 			bundle.Tileset.Tiles[ti].Image = filepath.ToSlash(relImage)
 		}
 
 		tilesetBytes, err := json.MarshalIndent(bundle.Tileset, "", "  ")
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if err := os.WriteFile(tilesetAbsPath, tilesetBytes, 0o644); err != nil {
-			return err
+			return nil, err
 		}
 
 		if bundle.Tileset.Image != "" {
 			if bundle.TilesetImageURL != "" {
 				imageAbsPath := filepath.Join(tilesetsRoot, bundle.Tileset.Image)
 				if err := writeDataURL(bundle.TilesetImageURL, imageAbsPath); err != nil {
-					return fmt.Errorf("couldn't save tileset image %q: %w", bundle.Tileset.Name, err)
+					return nil, fmt.Errorf("couldn't save tileset image %q: %w", bundle.Tileset.Name, err)
 				}
 			}
-			continue
+		} else {
+			for _, tile := range bundle.Tileset.Tiles {
+				url := bundle.TileImageURLs[strconv.Itoa(tile.Id)]
+				if url == "" {
+					continue
+				}
+				imageAbsPath := filepath.Join(tilesetsRoot, tile.Image)
+				if err := writeDataURL(url, imageAbsPath); err != nil {
+					return nil, fmt.Errorf("couldn't save tile image %q: %w", tile.Image, err)
+				}
+			}
 		}
 
-		for _, tile := range bundle.Tileset.Tiles {
-			url := bundle.TileImageURLs[strconv.Itoa(tile.Id)]
-			if url == "" {
-				continue
-			}
-			imageAbsPath := filepath.Join(tilesetsRoot, tile.Image)
-			if err := writeDataURL(url, imageAbsPath); err != nil {
-				return fmt.Errorf("couldn't save tile image %q: %w", tile.Image, err)
-			}
-		}
+		// bundle es una copia local (range sobre un slice de structs): sin
+		// esto, Source/Image recalculados arriba se perderian al volver.
+		state.Tilesets[i] = bundle
 	}
 
 	mapBytes, err := json.MarshalIndent(state.MapData, "", "  ")
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return os.WriteFile(mapPath, mapBytes, 0o644)
+	if err := os.WriteFile(mapPath, mapBytes, 0o644); err != nil {
+		return nil, err
+	}
+	return &state, nil
 }
 
 // DeleteTilesetFilesParams son los datos para borrar del disco el archivo de
@@ -552,6 +632,97 @@ func (a *App) DeleteTilesetFiles(params DeleteTilesetFilesParams) error {
 		}
 	}
 	return nil
+}
+
+// RenameTilesetParams son los datos para renombrarle el nombre y/o la
+// subcarpeta de imagenes a un tileset que ya existe en disco. El frontend
+// solo llama a esto cuando el tileset YA se guardo alguna vez (si no, el
+// cambio se aplica directo en memoria, sin archivos que mover) -- igual que
+// DeleteTilesetFilesParams, MapPath/OldSource/Tileset vienen tal cual estan
+// antes del cambio.
+type RenameTilesetParams struct {
+	MapPath        string          `json:"mapPath"`
+	OldSource      string          `json:"oldSource"` // mapData.tilesets[i].source tal cual estaba
+	Tileset        mapjson.Tileset `json:"tileset"`    // tal cual esta ahora, con su Image viejo (bare)
+	NewName        string          `json:"newName"`
+	NewImageSubdir string          `json:"newImageSubdir"`
+	Layout         ProjectLayout   `json:"layout"`
+}
+
+// RenameTilesetResult es el Source/Image nuevo ya calculado, para que el
+// frontend actualice mapData.tilesets[i].source y tileset.image al toque, sin
+// esperar al proximo guardado.
+type RenameTilesetResult struct {
+	NewSource string `json:"newSource"`
+	NewImage  string `json:"newImage"`
+}
+
+// RenameTileset renombra (y mueve de subcarpeta si hace falta) el .json de un
+// tileset en disco y, para uno de imagen unica, tambien su imagen -- un solo
+// nombre controla ambos, asi no hace falta renombrar el archivo de origen
+// antes de importarlo. Un tileset de coleccion solo mueve la carpeta de sus
+// imagenes: cada tile mantiene su propio nombre de archivo, no tiene sentido
+// forzarle a todas un nombre unico.
+//
+// Tolerante igual que DeleteTilesetFiles: si el archivo viejo no existe
+// todavia, no es error, simplemente no hay nada que mover -- el proximo
+// guardado ya lo va a crear bien, con el nombre/subcarpeta nuevos.
+func (a *App) RenameTileset(params RenameTilesetParams) (*RenameTilesetResult, error) {
+	mapDir := filepath.Dir(params.MapPath)
+	oldTilesetPath := filepath.Join(mapDir, params.OldSource)
+	oldTilesetDir := filepath.Dir(oldTilesetPath)
+
+	tilesetsRoot, imagesRootBase := resolveProjectDirs(params.Layout, mapDir)
+	newTilesetPath := filepath.Join(tilesetsRoot, params.NewName+".json")
+	newImagesRoot := filepath.Join(imagesRootBase, params.NewImageSubdir)
+
+	moveIfExists := func(oldPath, newPath string) error {
+		if oldPath == newPath {
+			return nil
+		}
+		if err := os.MkdirAll(filepath.Dir(newPath), 0o755); err != nil {
+			return err
+		}
+		if err := os.Rename(oldPath, newPath); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+
+	if err := moveIfExists(oldTilesetPath, newTilesetPath); err != nil {
+		return nil, err
+	}
+	relSource, err := filepath.Rel(mapDir, newTilesetPath)
+	if err != nil {
+		return nil, err
+	}
+	result := &RenameTilesetResult{NewSource: filepath.ToSlash(relSource)}
+
+	if params.Tileset.Image != "" {
+		oldImagePath := filepath.Join(oldTilesetDir, params.Tileset.Image)
+		newImagePath := filepath.Join(newImagesRoot, params.NewName+filepath.Ext(params.Tileset.Image))
+		if err := moveIfExists(oldImagePath, newImagePath); err != nil {
+			return nil, err
+		}
+		relImage, err := filepath.Rel(tilesetsRoot, newImagePath)
+		if err != nil {
+			return nil, err
+		}
+		result.NewImage = filepath.ToSlash(relImage)
+	} else {
+		for _, tile := range params.Tileset.Tiles {
+			if tile.Image == "" {
+				continue
+			}
+			oldImagePath := filepath.Join(oldTilesetDir, tile.Image)
+			newImagePath := filepath.Join(newImagesRoot, filepath.Base(tile.Image))
+			if err := moveIfExists(oldImagePath, newImagePath); err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	return result, nil
 }
 
 // PickAutoMapRuleFile abre el dialogo nativo para elegir un mapa de reglas

@@ -4,10 +4,11 @@
 // ocupa un rango de gid propio, consecutivo al anterior (firstgid del
 // siguiente = firstgid + tilecount del anterior), igual que arma Tiled real.
 import {toRaw} from 'vue'
-import {PickTilesetImage, PickTilesetImages, AddTileset} from '../../../wailsjs/go/backend/App'
+import {PickTilesetImage, PickTilesetImages, AddTileset, RenameTileset as RenameTilesetFiles} from '../../../wailsjs/go/backend/App'
 import {editor, activeTileset} from './core.js'
 import {withUndoSnapshot} from './history.js'
 import {FLIP_H, FLIP_V, FLIP_D} from './paint-orientation.js'
+import {layoutForDoc} from './documents.js'
 
 export function setActiveTilesetIndex(index) {
   if (index < 0 || index >= editor.tilesets.length) return
@@ -87,7 +88,7 @@ export async function addTilesetToMap({collection, tileWidth, tileHeight} = {}) 
 function applyAddedTileset(result) {
   withUndoSnapshot(() => {
     editor.mapData = result.mapData
-    editor.tilesets.push(result.addedTileset)
+    editor.tilesets.push({...result.addedTileset, imageSubdir: result.addedTileset.imageSubdir || ''})
     editor.activeTilesetIndex = editor.tilesets.length - 1
     editor.selectedGid = editor.mapData.tilesets[editor.activeTilesetIndex].firstgid
   })
@@ -158,5 +159,44 @@ export function removeTilesetFromMap(index) {
     // Proxy -- eso rompia el push al historial en silencio (la UI se veia
     // bien, pero Ctrl+Z no tenia nada para deshacer).
     editor.mapData = structuredClone(toRaw(editor.mapData))
+  })
+}
+
+// renameTileset le cambia el nombre (y, opcionalmente, la subcarpeta de
+// imagenes) a un tileset ya cargado: ese nombre pasa a controlar tanto el
+// .json del tileset como el archivo de su imagen (si es de imagen unica),
+// para no tener que renombrar el archivo de origen antes de importarlo.
+//
+// Si el mapa ya se guardo alguna vez, quien llama esto (ver
+// TilesetPalette.vue) ya tuvo que avisar y confirmar que esto renombra/mueve
+// archivos DE VERDAD en el disco -- esta funcion no vuelve a preguntar, solo
+// ejecuta: primero el cambio en disco (RenameTileset), despues el de memoria,
+// todo en un solo paso de deshacer.
+export async function renameTileset(index, {name, imageSubdir}) {
+  const bundle = editor.tilesets[index]
+  const ref = editor.mapData.tilesets[index]
+  const everSaved = !!editor.currentMapPath
+
+  let newSource = `${name}.json`
+  let newImage = bundle.tileset.image ? name + bundle.tileset.image.slice(bundle.tileset.image.lastIndexOf('.')) : ''
+
+  if (everSaved) {
+    const result = await RenameTilesetFiles({
+      mapPath: editor.currentMapPath,
+      oldSource: ref.source,
+      tileset: bundle.tileset,
+      newName: name,
+      newImageSubdir: imageSubdir,
+      layout: layoutForDoc(editor),
+    })
+    newSource = result.newSource
+    if (bundle.tileset.image) newImage = result.newImage.split('/').pop()
+  }
+
+  withUndoSnapshot(() => {
+    ref.source = newSource
+    bundle.tileset.name = name
+    if (bundle.tileset.image) bundle.tileset.image = newImage
+    bundle.imageSubdir = imageSubdir
   })
 }

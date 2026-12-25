@@ -13,6 +13,8 @@ const emit = defineEmits(['created'])
 
 const form = reactive({
   name: '',
+  tilesetsDir: 'tilesets',
+  imagesDir: 'assets',
   tileWidth: 32,
   tileHeight: 32,
   mapWidth: 20,
@@ -44,6 +46,14 @@ async function onCreate() {
     <div class="field">
       <label>{{ strings.newProjectDialog.nameLabel }}</label>
       <InputText v-model="form.name" :placeholder="strings.newProjectDialog.namePlaceholder" fluid/>
+    </div>
+    <div class="field">
+      <label>{{ strings.newProjectDialog.tilesetsDirLabel }}</label>
+      <InputText v-model="form.tilesetsDir" fluid/>
+    </div>
+    <div class="field">
+      <label>{{ strings.newProjectDialog.imagesDirLabel }}</label>
+      <InputText v-model="form.imagesDir" fluid/>
     </div>
     <div class="field">
       <label>{{ strings.common.tileSizeLabel }}</label>

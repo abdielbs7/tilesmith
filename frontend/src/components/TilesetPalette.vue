@@ -39,6 +39,7 @@ import {
 } from '../store/editor'
 import AddTilesetDialog from './AddTilesetDialog.vue'
 import TileCollisionDialog from './TileCollisionDialog.vue'
+import RenameTilesetDialog from './RenameTilesetDialog.vue'
 import {strings} from '../strings'
 
 const confirm = useConfirm()
@@ -46,6 +47,7 @@ const canvasRef = ref(null)
 const canvasViewportRef = ref(null)
 const showAddTilesetDialog = ref(false)
 const showCollisionDialog = ref(false)
+const renamingIndex = ref(null)
 const terrainCollapsed = ref(false)
 const animCollapsed = ref(false)
 
@@ -394,6 +396,8 @@ watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
                 @mousedown="onTabPointerDown(realIndex, $event)"
             >
               {{ editor.tilesets[realIndex].tileset.name || strings.tilesetPalette.tabFallback(realIndex + 1) }}
+              <i class="pi pi-pencil tab-rename-icon" :title="strings.tilesetPalette.renameTileset"
+                 @mousedown.stop @click.stop="renamingIndex = realIndex"></i>
               <i class="pi pi-trash tab-delete-icon" :title="strings.tilesetPalette.deleteTileset"
                  @mousedown.stop @click.stop="requestRemoveTileset(realIndex)"></i>
             </Tab>
@@ -501,6 +505,11 @@ watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
     </template>
     <AddTilesetDialog v-model:visible="showAddTilesetDialog"/>
     <TileCollisionDialog v-model:visible="showCollisionDialog"/>
+    <RenameTilesetDialog
+        :visible="renamingIndex !== null"
+        @update:visible="(v) => { if (!v) renamingIndex = null }"
+        :index="renamingIndex ?? 0"
+    />
   </div>
 </template>
 
@@ -585,12 +594,14 @@ watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
 /* Icono de borrar, al lado del nombre de cada pestaña -- chico y apagado
    para no competir visualmente con el nombre, mismo criterio que .pi-times
    de DocumentTabs.vue. */
+.tab-rename-icon,
 .tab-delete-icon {
   margin-left: 0.4rem;
   opacity: 0.45;
   font-size: 0.8rem;
 }
 
+.tab-rename-icon:hover,
 .tab-delete-icon:hover {
   opacity: 1;
 }

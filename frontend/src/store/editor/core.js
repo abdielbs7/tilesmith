@@ -102,7 +102,7 @@ export function freshDocDefaults() {
     // pertenecer a un proyecto distinto (o a ninguno).
     currentProjectPath: '',
     currentProjectRootDir: '',
-    currentProject: null, // {name, mapsDir, tilesetsDir, imagesDir}
+    currentProject: null, // {name, tilesetsDir, imagesDir}
   }
 }
 

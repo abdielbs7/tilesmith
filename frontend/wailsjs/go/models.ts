@@ -44,6 +44,7 @@ export namespace backend {
 	    tileset: mapjson.Tileset;
 	    tilesetImageDataUrl?: string;
 	    tileImageUrls?: Record<string, string>;
+	    imageSubdir?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new TilesetBundle(source);
@@ -54,6 +55,7 @@ export namespace backend {
 	        this.tileset = this.convertValues(source["tileset"], mapjson.Tileset);
 	        this.tilesetImageDataUrl = source["tilesetImageDataUrl"];
 	        this.tileImageUrls = source["tileImageUrls"];
+	        this.imageSubdir = source["imageSubdir"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -262,7 +264,6 @@ export namespace backend {
 	}
 	export class Project {
 	    name: string;
-	    mapsDir: string;
 	    tilesetsDir: string;
 	    imagesDir: string;
 	
@@ -273,7 +274,6 @@ export namespace backend {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.name = source["name"];
-	        this.mapsDir = source["mapsDir"];
 	        this.tilesetsDir = source["tilesetsDir"];
 	        this.imagesDir = source["imagesDir"];
 	    }
@@ -327,6 +327,60 @@ export namespace backend {
 		    }
 		    return a;
 		}
+	}
+	export class RenameTilesetParams {
+	    mapPath: string;
+	    oldSource: string;
+	    tileset: mapjson.Tileset;
+	    newName: string;
+	    newImageSubdir: string;
+	    layout: ProjectLayout;
+	
+	    static createFrom(source: any = {}) {
+	        return new RenameTilesetParams(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.mapPath = source["mapPath"];
+	        this.oldSource = source["oldSource"];
+	        this.tileset = this.convertValues(source["tileset"], mapjson.Tileset);
+	        this.newName = source["newName"];
+	        this.newImageSubdir = source["newImageSubdir"];
+	        this.layout = this.convertValues(source["layout"], ProjectLayout);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class RenameTilesetResult {
+	    newSource: string;
+	    newImage: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RenameTilesetResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.newSource = source["newSource"];
+	        this.newImage = source["newImage"];
+	    }
 	}
 	export class Settings {
 	    language: string;

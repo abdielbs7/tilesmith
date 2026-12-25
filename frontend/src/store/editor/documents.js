@@ -133,7 +133,10 @@ function buildDocFromState(state, path) {
   return {
     ...freshDocDefaults(),
     mapData: state.mapData,
-    tilesets: state.tilesets || [],
+    // imageSubdir viene con omitempty del lado de Go: normalizarlo a '' en
+    // vez de dejarlo undefined, para no tener que acordarse de eso en cada
+    // lugar que lo lee despues (RenameTilesetDialog.vue, SaveMap, etc.).
+    tilesets: (state.tilesets || []).map((bundle) => ({...bundle, imageSubdir: bundle.imageSubdir || ''})),
     selectedGid: state.mapData.tilesets[0]?.firstgid ?? 0,
     currentMapPath: path,
   }
@@ -167,25 +170,55 @@ export async function createNewMap(params) {
 }
 
 // Si el archivo elegido ya esta abierto en otra pestaña, enfoca esa pestaña
-// en vez de leerlo de nuevo y duplicarlo (igual que Tiled real).
+// en vez de leerlo de nuevo y duplicarlo (igual que Tiled real). "Abrir mapa"
+// nunca asocia un proyecto (por diseño: eso es cosa de "Nuevo/Abrir
+// proyecto"), asi que se abre siempre con layout vacio.
 export async function openMapFromDisk() {
-  const path = await PickMapFileToOpen()
+  const path = await PickMapFileToOpen('')
   if (!path) return false
   const existing = findOpenDocumentIndex(path)
   if (existing !== -1) {
     switchToDocument(existing)
     return true
   }
-  const state = await OpenMap(path)
+  const state = await OpenMap(path, EMPTY_LAYOUT)
   addDocument(buildDocFromState(state, path))
   return true
 }
 
+// openProjectMap, a diferencia de openMapFromDisk, abre un mapa YA EXISTENTE
+// de un proyecto manteniendolo asociado a el (layout incluido), para que la
+// subcarpeta de imagenes de cada tileset se recupere bien (ver
+// backend OpenMap) y los guardados futuros sigan yendo organizados. Lo usa
+// openExistingProject (projects.js) cuando el usuario elige un mapa en vez de
+// arrancar uno vacio.
+export async function openProjectMap(path, projectState) {
+  const existing = findOpenDocumentIndex(path)
+  if (existing !== -1) {
+    switchToDocument(existing)
+    return true
+  }
+  const layout = layoutForProjectState(projectState)
+  const state = await OpenMap(path, layout)
+  addDocument(buildDocFromState(state, path))
+  editor.currentProjectPath = projectState.path
+  editor.currentProjectRootDir = projectState.rootDir
+  editor.currentProject = projectState.project
+  return true
+}
+
+const EMPTY_LAYOUT = {projectRoot: '', tilesetsDir: '', imagesDir: ''}
+
+function layoutForProjectState(projectState) {
+  return {projectRoot: projectState.rootDir, tilesetsDir: projectState.project.tilesetsDir, imagesDir: projectState.project.imagesDir}
+}
+
 // layoutForDoc arma el 3er argumento de SaveMap: sin proyecto (lo de
 // siempre) todo queda plano al lado del mapa; con uno, tilesets e imagenes
-// van a sus subcarpetas (ver backend ProjectLayout/SaveMap).
-function layoutForDoc(doc) {
-  if (!doc.currentProjectPath) return {projectRoot: '', tilesetsDir: '', imagesDir: ''}
+// van a sus subcarpetas (ver backend ProjectLayout/SaveMap). Tambien la usa
+// tilesets.js (renameTileset) para armar el Layout de RenameTileset.
+export function layoutForDoc(doc) {
+  if (!doc.currentProjectPath) return EMPTY_LAYOUT
   return {
     projectRoot: doc.currentProjectRootDir,
     tilesetsDir: doc.currentProject.tilesetsDir,
@@ -193,22 +226,36 @@ function layoutForDoc(doc) {
   }
 }
 
+// applySavedState vuelca lo que devuelve SaveMap (source/image ya con la
+// carpeta real, no los nombres planos de antes de guardar) de vuelta a doc --
+// sin esto, borrar o renombrar un tileset en la MISMA sesion en la que recien
+// se guardo (sin cerrar y reabrir el mapa) resolveria mal la ruta real del
+// archivo en disco.
+function applySavedState(doc, saved) {
+  doc.mapData = saved.mapData
+  doc.tilesets = (saved.tilesets || []).map((bundle) => ({...bundle, imageSubdir: bundle.imageSubdir || ''}))
+}
+
 async function saveMapToPath(path) {
-  await SaveMap(path, {mapData: editor.mapData, tilesets: editor.tilesets}, layoutForDoc(editor))
+  const saved = await SaveMap(path, {mapData: editor.mapData, tilesets: editor.tilesets}, layoutForDoc(editor))
+  applySavedState(editor, saved)
   editor.currentMapPath = path
   editor.dirty = false
 }
 
 // Si el mapa ya tiene un archivo conocido (se abrio de disco o ya se guardo
 // una vez), "Guardar" pisa ese mismo archivo directo, sin dialogo — recien
-// para un mapa nuevo que nunca se guardo hace falta preguntar donde.
+// para un mapa nuevo que nunca se guardo hace falta preguntar donde. Si el
+// documento ya tiene proyecto asociado, el dialogo abre directo en la raiz
+// del proyecto (donde ahora viven los mapas) en vez de donde haya quedado la
+// ultima vez.
 export async function saveMapToDisk() {
   if (!editor.mapData) return false
   if (editor.currentMapPath) {
     await saveMapToPath(editor.currentMapPath)
     return true
   }
-  const path = await PickMapSaveLocation('mapa.json')
+  const path = await PickMapSaveLocation('mapa.json', editor.currentProjectRootDir || '')
   if (!path) return false
   await saveMapToPath(path)
   return true
@@ -222,7 +269,7 @@ export async function saveMapToDisk() {
 export async function saveMapAs() {
   if (!editor.mapData) return false
   const suggestedName = editor.currentMapPath ? editor.currentMapPath.split('/').pop() : 'mapa.json'
-  const path = await PickMapSaveLocation(suggestedName)
+  const path = await PickMapSaveLocation(suggestedName, editor.currentProjectRootDir || '')
   if (!path) return false
   await saveMapToPath(path)
   return true
@@ -244,7 +291,8 @@ export async function saveAllDocuments() {
       skipped++
       continue
     }
-    await SaveMap(doc.currentMapPath, {mapData: doc.mapData, tilesets: doc.tilesets}, layoutForDoc(doc))
+    const savedState = await SaveMap(doc.currentMapPath, {mapData: doc.mapData, tilesets: doc.tilesets}, layoutForDoc(doc))
+    applySavedState(doc, savedState)
     doc.dirty = false
     saved++
   }

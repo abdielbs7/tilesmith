@@ -12,21 +12,21 @@ export function LoadSettings():Promise<backend.Settings>;
 
 export function NewMap(arg1:backend.NewMapParams):Promise<backend.EditorState>;
 
-export function NewProject(arg1:string,arg2:string):Promise<backend.ProjectState>;
+export function NewProject(arg1:string,arg2:string,arg3:string,arg4:string):Promise<backend.ProjectState>;
 
-export function OpenMap(arg1:string):Promise<backend.EditorState>;
+export function OpenMap(arg1:string,arg2:backend.ProjectLayout):Promise<backend.EditorState>;
 
 export function OpenProject(arg1:string):Promise<backend.ProjectState>;
 
 export function PickAutoMapRuleFile():Promise<string>;
 
-export function PickMapFileToOpen():Promise<string>;
+export function PickExistingProjectFolder():Promise<string>;
 
-export function PickMapSaveLocation(arg1:string):Promise<string>;
+export function PickMapFileToOpen(arg1:string):Promise<string>;
 
-export function PickProjectFileToOpen():Promise<string>;
+export function PickMapSaveLocation(arg1:string,arg2:string):Promise<string>;
 
-export function PickProjectSaveLocation(arg1:string):Promise<string>;
+export function PickNewProjectFolder():Promise<string>;
 
 export function PickPropertyFile():Promise<string>;
 
@@ -34,6 +34,8 @@ export function PickTilesetImage():Promise<string>;
 
 export function PickTilesetImages():Promise<Array<string>>;
 
-export function SaveMap(arg1:string,arg2:backend.EditorState,arg3:backend.ProjectLayout):Promise<void>;
+export function RenameTileset(arg1:backend.RenameTilesetParams):Promise<backend.RenameTilesetResult>;
+
+export function SaveMap(arg1:string,arg2:backend.EditorState,arg3:backend.ProjectLayout):Promise<backend.EditorState>;
 
 export function SaveSettings(arg1:backend.Settings):Promise<void>;
