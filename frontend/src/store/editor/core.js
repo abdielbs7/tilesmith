@@ -29,7 +29,8 @@ const DOC_FIELDS = [
   'activeWangSetIndex', 'terrainEditMode', 'paintTerrainColorIndex',
   'activeLayerIndex', 'selectedObjectIndex', 'selection', 'clipboard',
   'layerOffsetMode', 'history', 'zoom', 'paletteZoom', 'viewport', 'centerRequest',
-  'dirty',
+  'dirty', 'tilesetTabOrder',
+  'currentProjectPath', 'currentProjectRootDir', 'currentProject',
 ]
 
 export function freshDocDefaults() {
@@ -89,12 +90,28 @@ export function freshDocDefaults() {
     // sistema exacto de Tiled real (que detecta volver justo al punto
     // guardado deshaciendo y se marca limpio de nuevo) -- recorte explicito.
     dirty: false,
+    // Orden de VISUALIZACION de las pestañas de tileset -- ver tabOrder() en
+    // tilesets.js. [] = sin orden propio todavia, cae al orden real por
+    // defecto. Por-documento porque es una preferencia de ESTE mapa, no de la
+    // sesion entera.
+    tilesetTabOrder: [],
+    // Proyecto (liviano) dueño de ESTE documento, si lo tiene -- ver
+    // store/editor/projects.js. currentProjectPath vacio = mapa suelto, sin
+    // proyecto (el comportamiento de toda la vida: todo se guarda plano al
+    // lado del mapa). Por-documento, no de la sesion: cada pestaña puede
+    // pertenecer a un proyecto distinto (o a ninguno).
+    currentProjectPath: '',
+    currentProjectRootDir: '',
+    currentProject: null, // {name, mapsDir, tilesetsDir, imagesDir}
   }
 }
 
 export const editor = reactive({
   tool: 'stamp', // 'stamp' | 'eraser' | 'bucket' | 'rectfill' | 'select' | 'magicwand' | 'selectsame', para capas de tiles
   objectTool: 'select', // 'select' | 'rect' | 'point' | 'ellipse' | 'text' | 'tileobject', para capas de objetos
+  // Colapso de los 3 paneles principales de la barra lateral -- preferencia
+  // de la sesion (como tool/objectTool), no de un documento en particular.
+  panelsCollapsed: {palette: false, layers: false, properties: false},
   // Documentos abiertos (uno por pestaña). El activo vive duplicado: su
   // estado "de verdad" son los campos planos de este mismo objeto (abajo),
   // documents[activeDocumentIndex] queda con una copia vieja hasta la
@@ -121,6 +138,10 @@ export function restoreDocFields(doc) {
 // falta llamarla a mano en cada funcion que edita algo.
 export function markDirty() {
   editor.dirty = true
+}
+
+export function togglePanelCollapsed(name) {
+  editor.panelsCollapsed[name] = !editor.panelsCollapsed[name]
 }
 
 export function activeLayer() {

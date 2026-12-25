@@ -1,4 +1,8 @@
 build/bin
+build/linux/deb
+build/linux/*.deb
 node_modules
 frontend/dist
 frontend/package.json.md5
+
+*.ctxt

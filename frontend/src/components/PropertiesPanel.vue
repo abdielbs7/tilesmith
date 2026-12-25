@@ -15,6 +15,7 @@ import {
   pickPropertyFileValue,
   beginSnapshotEdit,
   endSnapshotEdit,
+  togglePanelCollapsed,
 } from '../store/editor'
 import {strings} from '../strings'
 
@@ -69,6 +70,11 @@ function onTypeChange(prop) {
 
 <template>
   <div class="properties-panel" @focusin="onFocusIn" @focusout="onFocusOut">
+    <div class="panel-collapse-header" @click="togglePanelCollapsed('properties')">
+      <i class="pi" :class="editor.panelsCollapsed.properties ? 'pi-chevron-right' : 'pi-chevron-down'"></i>
+      <span>{{ strings.app.panelProperties }}</span>
+    </div>
+    <template v-if="!editor.panelsCollapsed.properties">
     <p v-if="!owner" class="empty">{{ strings.propertiesPanel.noSelection }}</p>
     <template v-else>
       <div class="header">
@@ -117,6 +123,7 @@ function onTypeChange(prop) {
       </div>
       <p v-if="!(owner.properties || []).length" class="empty small">{{ strings.common.noProperties }}</p>
     </template>
+    </template>
   </div>
 </template>
 
@@ -129,6 +136,24 @@ function onTypeChange(prop) {
   flex-direction: column;
   gap: 0.5rem;
   box-sizing: border-box;
+}
+
+/* Encabezado clickeable para colapsar el panel entero y liberarle espacio a
+   los otros 2 de la barra lateral (Tileset/Capas) -- mismo patron que ya se
+   uso para las sub-secciones de TilesetPalette.vue (Terrain Sets, animacion)
+   y para LayersPanel.vue. */
+.panel-collapse-header {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+  user-select: none;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.panel-collapse-header:hover {
+  opacity: 0.85;
 }
 
 .header {

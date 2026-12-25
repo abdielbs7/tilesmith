@@ -1,5 +1,5 @@
 <script setup>
-import {computed, onMounted, ref, watch} from 'vue'
+import {computed, onMounted, onUnmounted, ref, watch} from 'vue'
 import Button from 'primevue/button'
 import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
@@ -7,10 +7,18 @@ import Select from 'primevue/select'
 import Tabs from 'primevue/tabs'
 import TabList from 'primevue/tablist'
 import Tab from 'primevue/tab'
+import {useConfirm} from 'primevue/useconfirm'
+import {DeleteTilesetFiles} from '../../wailsjs/go/backend/App'
 import {
   editor,
   activeTileset,
   setActiveTilesetIndex,
+  tabOrder,
+  reorderTilesetTabs,
+  tilesetAffectedCellCount,
+  removeTilesetFromMap,
+  findOtherOpenDocumentsUsingSameTilesetFile,
+  togglePanelCollapsed,
   tileAnimation,
   addAnimationFrame,
   removeAnimationFrame,
@@ -33,9 +41,13 @@ import AddTilesetDialog from './AddTilesetDialog.vue'
 import TileCollisionDialog from './TileCollisionDialog.vue'
 import {strings} from '../strings'
 
+const confirm = useConfirm()
 const canvasRef = ref(null)
+const canvasViewportRef = ref(null)
 const showAddTilesetDialog = ref(false)
 const showCollisionDialog = ref(false)
+const terrainCollapsed = ref(false)
+const animCollapsed = ref(false)
 
 const bundle = computed(() => activeTileset())
 const tileset = computed(() => bundle.value?.tileset ?? null)
@@ -106,6 +118,118 @@ function onTabChange(value) {
   setActiveTilesetIndex(Number(value))
 }
 
+// Rueda sobre la fila de pestañas = cambiar de tileset activo, para
+// desplazarse entre varios sin tener que apuntarle a cada pestaña con el
+// click. Se detiene en las puntas (no da la vuelta), mismo criterio que el
+// paso de zoom.
+function onTabsWheel(ev) {
+  if (!editor.tilesets.length) return
+  ev.preventDefault()
+  const dir = ev.deltaY > 0 ? 1 : -1
+  const next = Math.min(editor.tilesets.length - 1, Math.max(0, editor.activeTilesetIndex + dir))
+  if (next !== editor.activeTilesetIndex) setActiveTilesetIndex(next)
+}
+
+// Arrastrar y soltar una pestaña para reordenarlas -- ver tabOrder() en
+// tilesets.js: esto solo cambia el ORDEN DE VISUALIZACION (un array aparte),
+// nunca mapData.tilesets ni ningun gid ya pintado.
+//
+// Implementado a mano con mousedown/mousemove/mouseup (en vez de drag-and-drop
+// nativo de HTML5 -- draggable/dragstart/dragover/drop) porque, probado de
+// verdad con Xvfb+xdotool, dragstart disparaba pero drop nunca llegaba a
+// correr: WebKitGTK apoya el drag-and-drop nativo en el protocolo XDND de
+// X11 (hasta para un arrastre DENTRO de la misma pagina), y los eventos de
+// mouse sinteticos de xdotool no completan ese protocolo. Con mousedown/
+// mousemove/mouseup de toda la vida (mismo patron que el paneo con click del
+// medio de mas arriba) el arrastre se prueba de punta a punta sin depender
+// de eso.
+const tabElsByIndex = new Map()
+
+function setTabRef(realIndex, el) {
+  if (el) tabElsByIndex.set(realIndex, el.$el ?? el)
+  else tabElsByIndex.delete(realIndex)
+}
+
+const draggedRealIndex = ref(null)
+const hoveredRealIndex = ref(null)
+let dragCandidateIndex = null
+let dragStartX = 0
+let dragStartY = 0
+const DRAG_THRESHOLD_PX = 6
+
+function onTabPointerDown(realIndex, ev) {
+  if (ev.button !== 0) return
+  dragCandidateIndex = realIndex
+  dragStartX = ev.clientX
+  dragStartY = ev.clientY
+  window.addEventListener('mousemove', onTabPointerMove)
+  window.addEventListener('mouseup', onTabPointerUp)
+}
+
+function onTabPointerMove(ev) {
+  if (dragCandidateIndex === null) return
+  if (draggedRealIndex.value === null) {
+    const dx = ev.clientX - dragStartX
+    const dy = ev.clientY - dragStartY
+    if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return
+    draggedRealIndex.value = dragCandidateIndex
+  }
+  hoveredRealIndex.value = null
+  for (const [realIndex, el] of tabElsByIndex) {
+    const rect = el.getBoundingClientRect()
+    if (ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
+      hoveredRealIndex.value = realIndex
+      break
+    }
+  }
+}
+
+function onTabPointerUp() {
+  window.removeEventListener('mousemove', onTabPointerMove)
+  window.removeEventListener('mouseup', onTabPointerUp)
+  if (draggedRealIndex.value !== null && hoveredRealIndex.value !== null && hoveredRealIndex.value !== draggedRealIndex.value) {
+    const order = tabOrder().slice()
+    const fromPos = order.indexOf(draggedRealIndex.value)
+    const toPos = order.indexOf(hoveredRealIndex.value)
+    order.splice(fromPos, 1)
+    order.splice(toPos, 0, draggedRealIndex.value)
+    reorderTilesetTabs(order)
+  }
+  dragCandidateIndex = null
+  draggedRealIndex.value = null
+  hoveredRealIndex.value = null
+}
+
+// Eliminar un tileset del mapa: SIEMPRE con dialogo de confirmacion primero,
+// porque ademas de vaciar las celdas que lo usaban (parte que si tiene
+// deshacer, ver removeTilesetFromMap) puede implicar borrar su .json y su
+// imagen DEL DISCO (esa parte no tiene deshacer). Si el mapa nunca se guardo
+// todavia no puede haber archivo de verdad, asi que ni se intenta borrar
+// nada de disco en ese caso.
+function requestRemoveTileset(index) {
+  const bundle = editor.tilesets[index]
+  const name = bundle.tileset.name || strings.tilesetPalette.tabFallback(index + 1)
+  const affected = tilesetAffectedCellCount(index)
+  const everSaved = !!editor.currentMapPath
+  const sharedWith = everSaved
+    ? findOtherOpenDocumentsUsingSameTilesetFile(editor.currentMapPath, editor.mapData.tilesets[index].source)
+    : []
+
+  confirm.require({
+    header: strings.tilesetPalette.deleteTilesetHeader,
+    message: strings.tilesetPalette.deleteTilesetMessage(name, affected, everSaved, sharedWith),
+    acceptLabel: strings.common.delete,
+    rejectLabel: strings.common.cancel,
+    acceptProps: {severity: 'danger'},
+    accept: async () => {
+      if (everSaved) {
+        await DeleteTilesetFiles({mapPath: editor.currentMapPath, source: editor.mapData.tilesets[index].source, tileset: bundle.tileset})
+      }
+      removeTilesetFromMap(index)
+    },
+  })
+}
+
 // Como con el canvas del mapa: el buffer de pixeles del canvas queda en su
 // tamano nativo (para que drawImage sea nitido) y solo se escala su tamano
 // en CSS, asi el pixel-art se ve en bloques claros al acercar, no borroso
@@ -123,6 +247,44 @@ function onWheel(ev) {
   ev.preventDefault()
   if (ev.deltaY < 0) paletteZoomIn()
   else paletteZoomOut()
+}
+
+// Paneo con el boton del medio, mismo patron que MapCanvas.vue (ahi es
+// donde ya se uso por primera vez): asi se siente igual en toda la app, no
+// solo en el mapa. Vars sueltas, no reactivas -- cambian en cada pixel de
+// drag, no hace falta que Vue las rastree.
+let panning = false
+let panStart = {x: 0, y: 0, scrollLeft: 0, scrollTop: 0}
+
+function onMouseDown(ev) {
+  if (ev.button !== 1) return
+  ev.preventDefault()
+  panning = true
+  const vp = canvasViewportRef.value
+  panStart = {x: ev.clientX, y: ev.clientY, scrollLeft: vp.scrollLeft, scrollTop: vp.scrollTop}
+  vp.style.cursor = 'grabbing'
+}
+
+// En window, no solo en el viewport que disparo el mousedown: este panel es
+// angosto (es la barra lateral, no el canvas central como en MapCanvas.vue),
+// asi que es mucho mas facil que un arrastre rapido saque el cursor de sus
+// limites -- si el movimiento solo se escuchara ahi, el paneo se quedaria
+// congelado apenas el mouse cruza el borde del panel, en vez de seguir
+// funcionando hasta soltar el boton.
+function onMouseMove(ev) {
+  if (!panning) return
+  const vp = canvasViewportRef.value
+  vp.scrollLeft = panStart.scrollLeft - (ev.clientX - panStart.x)
+  vp.scrollTop = panStart.scrollTop - (ev.clientY - panStart.y)
+}
+
+// Mismo motivo que el mousemove de arriba: si el boton se suelta afuera
+// (facil al panear rapido en un panel angosto), igual hay que cortar el
+// paneo.
+function onWindowMouseUp() {
+  if (!panning) return
+  panning = false
+  if (canvasViewportRef.value) canvasViewportRef.value.style.cursor = ''
 }
 
 function draw() {
@@ -194,19 +356,46 @@ function onClick(ev) {
 // nada hasta el proximo click (que si llama a draw() con el canvas ya
 // montado) — exactamente el bug reportado.
 onMounted(draw)
+onMounted(() => {
+  window.addEventListener('mousemove', onMouseMove)
+  window.addEventListener('mouseup', onWindowMouseUp)
+})
+onUnmounted(() => {
+  window.removeEventListener('mousemove', onMouseMove)
+  window.removeEventListener('mouseup', onWindowMouseUp)
+  window.removeEventListener('mousemove', onTabPointerMove)
+  window.removeEventListener('mouseup', onTabPointerUp)
+})
 watch(() => bundle.value?.tilesetImageDataUrl, draw, {flush: 'post'})
 watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
 </script>
 
 <template>
-  <div class="palette" @wheel="onWheel">
-    <p v-if="!editor.tilesets.length" class="empty">{{ strings.tilesetPalette.empty }}</p>
+  <div class="palette">
+    <div class="panel-collapse-header" @click="togglePanelCollapsed('palette')">
+      <i class="pi" :class="editor.panelsCollapsed.palette ? 'pi-chevron-right' : 'pi-chevron-down'"></i>
+      <span>{{ strings.app.panelTileset }}</span>
+    </div>
+    <template v-if="!editor.panelsCollapsed.palette">
+    <div v-if="!editor.tilesets.length" class="empty-state">
+      <p class="empty">{{ strings.tilesetPalette.empty }}</p>
+      <Button icon="pi pi-plus" :label="strings.tilesetPalette.addTileset" size="small" @click="showAddTilesetDialog = true"/>
+    </div>
     <template v-else>
-      <div class="tabs-row">
+      <div class="tabs-row" @wheel="onTabsWheel">
         <Tabs :value="editor.activeTilesetIndex" @update:value="onTabChange" scrollable class="tileset-tabs">
           <TabList>
-            <Tab v-for="(b, index) in editor.tilesets" :key="index" :value="index">
-              {{ b.tileset.name || strings.tilesetPalette.tabFallback(index + 1) }}
+            <Tab
+                v-for="realIndex in tabOrder()"
+                :key="realIndex"
+                :value="realIndex"
+                :ref="(el) => setTabRef(realIndex, el)"
+                :class="{'tab-drag-source': draggedRealIndex === realIndex, 'tab-drag-over': hoveredRealIndex === realIndex && draggedRealIndex !== null && draggedRealIndex !== realIndex}"
+                @mousedown="onTabPointerDown(realIndex, $event)"
+            >
+              {{ editor.tilesets[realIndex].tileset.name || strings.tilesetPalette.tabFallback(realIndex + 1) }}
+              <i class="pi pi-trash tab-delete-icon" :title="strings.tilesetPalette.deleteTileset"
+                 @mousedown.stop @click.stop="requestRemoveTileset(realIndex)"></i>
             </Tab>
           </TabList>
         </Tabs>
@@ -214,34 +403,41 @@ watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
       </div>
 
       <div class="palette-body">
-        <div v-if="isCollection" class="gallery">
-          <div
-              v-for="tile in tileset.tiles"
-              :key="tile.id"
-              class="gallery-item"
-              :class="{selected: tile.id === selectedLocalId}"
-              :style="{width: thumbSize + 'px', height: thumbSize + 'px'}"
-              :title="strings.tilesetPalette.tileTitle(tile.id)"
-              @click="selectTile(tile.id)"
-          >
-            <img :src="bundle.tileImageUrls?.[String(tile.id)]" :alt="strings.tilesetPalette.tileAlt(tile.id)"/>
+        <div class="canvas-viewport" ref="canvasViewportRef" @wheel="onWheel" @mousedown="onMouseDown">
+          <div v-if="isCollection" class="gallery">
+            <div
+                v-for="tile in tileset.tiles"
+                :key="tile.id"
+                class="gallery-item"
+                :class="{selected: tile.id === selectedLocalId}"
+                :style="{width: thumbSize + 'px', height: thumbSize + 'px'}"
+                :title="strings.tilesetPalette.tileTitle(tile.id)"
+                @click="selectTile(tile.id)"
+            >
+              <img :src="bundle.tileImageUrls?.[String(tile.id)]" :alt="strings.tilesetPalette.tileAlt(tile.id)"/>
+            </div>
           </div>
-        </div>
-        <div v-else class="canvas-stack">
-          <canvas ref="canvasRef" :style="displayStyle" @click="onClick"></canvas>
-          <div v-if="editor.terrainEditMode && wangSet" class="terrain-overlay" :style="selectedCellStyle">
-            <div class="tq" :style="{background: cornerBg(selectedCorners.tl)}" :title="strings.tilesetPalette.cornerTopLeft"
-                 @click.stop="cycleTerrainCorner(selectedLocalId, WANG_TOP_LEFT)"></div>
-            <div class="tq" :style="{background: cornerBg(selectedCorners.tr)}" :title="strings.tilesetPalette.cornerTopRight"
-                 @click.stop="cycleTerrainCorner(selectedLocalId, WANG_TOP_RIGHT)"></div>
-            <div class="tq" :style="{background: cornerBg(selectedCorners.bl)}" :title="strings.tilesetPalette.cornerBottomLeft"
-                 @click.stop="cycleTerrainCorner(selectedLocalId, WANG_BOTTOM_LEFT)"></div>
-            <div class="tq" :style="{background: cornerBg(selectedCorners.br)}" :title="strings.tilesetPalette.cornerBottomRight"
-                 @click.stop="cycleTerrainCorner(selectedLocalId, WANG_BOTTOM_RIGHT)"></div>
+          <div v-else class="canvas-stack">
+            <canvas ref="canvasRef" :style="displayStyle" @click="onClick"></canvas>
+            <div v-if="editor.terrainEditMode && wangSet" class="terrain-overlay" :style="selectedCellStyle">
+              <div class="tq" :style="{background: cornerBg(selectedCorners.tl)}" :title="strings.tilesetPalette.cornerTopLeft"
+                   @click.stop="cycleTerrainCorner(selectedLocalId, WANG_TOP_LEFT)"></div>
+              <div class="tq" :style="{background: cornerBg(selectedCorners.tr)}" :title="strings.tilesetPalette.cornerTopRight"
+                   @click.stop="cycleTerrainCorner(selectedLocalId, WANG_TOP_RIGHT)"></div>
+              <div class="tq" :style="{background: cornerBg(selectedCorners.bl)}" :title="strings.tilesetPalette.cornerBottomLeft"
+                   @click.stop="cycleTerrainCorner(selectedLocalId, WANG_BOTTOM_LEFT)"></div>
+              <div class="tq" :style="{background: cornerBg(selectedCorners.br)}" :title="strings.tilesetPalette.cornerBottomRight"
+                   @click.stop="cycleTerrainCorner(selectedLocalId, WANG_BOTTOM_RIGHT)"></div>
+            </div>
           </div>
         </div>
 
         <div v-if="!isCollection" class="terrain-editor">
+          <div class="section-header" @click="terrainCollapsed = !terrainCollapsed">
+            <i class="pi" :class="terrainCollapsed ? 'pi-chevron-right' : 'pi-chevron-down'"></i>
+            <span>{{ strings.tilesetPalette.terrainSetsHeader }}</span>
+          </div>
+          <template v-if="!terrainCollapsed">
           <div class="terrain-bar">
             <Select
                 v-model="editor.activeWangSetIndex" :options="wangSetOptions" optionLabel="label" optionValue="value"
@@ -273,13 +469,18 @@ watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
           <p v-if="editor.terrainEditMode && wangSet" class="hint">
             {{ strings.tilesetPalette.terrainHint }}
           </p>
+          </template>
         </div>
 
         <div class="anim-editor">
           <div class="anim-header">
-            <span>{{ strings.tilesetPalette.animationHeader(selectedLocalId) }}</span>
+            <span class="section-header" @click="animCollapsed = !animCollapsed">
+              <i class="pi" :class="animCollapsed ? 'pi-chevron-right' : 'pi-chevron-down'"></i>
+              {{ strings.tilesetPalette.animationHeader(selectedLocalId) }}
+            </span>
             <Button icon="pi pi-plus" text size="small" :title="strings.tilesetPalette.addFrame" @click="addAnimationFrame(selectedLocalId)"/>
           </div>
+          <template v-if="!animCollapsed">
           <div v-for="(frame, index) in selectedFrames" :key="index" class="anim-row">
             <span class="anim-label">#{{ index + 1 }}</span>
             <InputNumber v-model="frame.tileid" size="small" :min="0" :max="tileset.tilecount - 1"
@@ -288,6 +489,7 @@ watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
             <Button icon="pi pi-trash" text size="small" @click="removeAnimationFrame(selectedLocalId, index)"/>
           </div>
           <p v-if="!selectedFrames.length" class="empty small">{{ strings.tilesetPalette.noAnimation }}</p>
+          </template>
         </div>
 
         <div class="collision-editor">
@@ -295,6 +497,7 @@ watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
           <Button :label="strings.tilesetPalette.editCollision" icon="pi pi-stop" text size="small" @click="showCollisionDialog = true"/>
         </div>
       </div>
+    </template>
     </template>
     <AddTilesetDialog v-model:visible="showAddTilesetDialog"/>
     <TileCollisionDialog v-model:visible="showCollisionDialog"/>
@@ -305,6 +508,25 @@ watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
 .palette {
   overflow: auto;
   height: 100%;
+}
+
+/* Encabezado clickeable para colapsar el panel entero (Tileset) y liberarle
+   espacio a los otros 2 de la barra lateral (Capas/Propiedades) -- mismo
+   patron que LayersPanel.vue/PropertiesPanel.vue y que .section-header mas
+   abajo (las sub-secciones de este mismo panel). */
+.panel-collapse-header {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.5rem;
+  cursor: pointer;
+  user-select: none;
+  font-weight: 600;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.panel-collapse-header:hover {
+  opacity: 0.85;
 }
 
 /* El padding va aca, no en .palette: asi .tabs-row puede quedar pegada
@@ -348,6 +570,57 @@ watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
   min-width: 0;
 }
 
+/* Feedback visual del arrastre de pestañas (ver onTabPointerDown/Move/Up):
+   la que se esta moviendo se atenua, y la que esta debajo del cursor en ese
+   momento (el destino si se suelta ahi) se marca con un borde. */
+.tab-drag-source {
+  opacity: 0.5;
+}
+
+.tab-drag-over {
+  outline: 2px dashed currentColor;
+  outline-offset: -2px;
+}
+
+/* Icono de borrar, al lado del nombre de cada pestaña -- chico y apagado
+   para no competir visualmente con el nombre, mismo criterio que .pi-times
+   de DocumentTabs.vue. */
+.tab-delete-icon {
+  margin-left: 0.4rem;
+  opacity: 0.45;
+  font-size: 0.8rem;
+}
+
+.tab-delete-icon:hover {
+  opacity: 1;
+}
+
+/* Viewport propio con su scroll (horizontal Y vertical), separado del
+   scroll de .palette: asi acercar el zoom y arrastrar el tileset de un
+   lado a otro no mueve de lugar el terrain/animacion/colision de mas abajo
+   (bug reportado -- antes compartian el mismo scroll que todo el panel).
+   max-height lo acota para que no empuje esas secciones fuera de vista al
+   acercar mucho el zoom; Ctrl+rueda (zoom) y el paneo con el boton del
+   medio del mouse quedan atados aca, no a .palette entero. */
+.canvas-viewport {
+  overflow: auto;
+  max-height: 50vh;
+}
+
+/* Encabezado clickeable para colapsar una seccion (terreno/animacion) y
+   liberar espacio para las que si se estan usando. */
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.section-header:hover {
+  opacity: 0.85;
+}
+
 .gallery {
   display: flex;
   flex-wrap: wrap;
@@ -380,6 +653,12 @@ watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
   opacity: 0.6;
   padding: 1rem;
   text-align: center;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
 .empty.small {

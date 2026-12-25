@@ -29,6 +29,7 @@ function onTabChange(value) {
       <TabList>
         <Tab v-for="doc in tabs" :key="doc.index" :value="doc.index">
           <span class="doc-tab">
+            <i v-if="doc.projectName" class="pi pi-folder doc-tab-project" :title="strings.documentTabs.projectTooltip(doc.projectName)"></i>
             <span class="doc-tab-label" :title="doc.path || strings.documentTabs.untitledMap">{{ labelFor(doc) }}</span>
             <i class="pi pi-times" :title="strings.documentTabs.closeTab" @click.stop="emit('close', doc.index)"></i>
           </span>
@@ -65,5 +66,10 @@ function onTabChange(value) {
 
 .doc-tab .pi-times:hover {
   opacity: 1;
+}
+
+.doc-tab-project {
+  opacity: 0.55;
+  font-size: 0.75rem;
 }
 </style>

@@ -14,9 +14,11 @@ const emit = defineEmits(['created'])
 const modeOptions = [
   {value: 'single', label: strings.common.singleImage},
   {value: 'collection', label: strings.common.collection},
+  {value: 'none', label: strings.common.noTilesetYet},
 ]
 const mode = ref('single')
 const isCollection = computed(() => mode.value === 'collection')
+const isNoTileset = computed(() => mode.value === 'none')
 
 const form = reactive({
   tileWidth: 32,
@@ -32,7 +34,7 @@ async function onCreate() {
   error.value = ''
   creating.value = true
   try {
-    const created = await createNewMap({...form, collection: isCollection.value})
+    const created = await createNewMap({...form, collection: isCollection.value, noTileset: isNoTileset.value})
     if (created) {
       visible.value = false
       emit('created')
@@ -71,8 +73,10 @@ async function onCreate() {
     <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
     <template #footer>
       <Button :label="strings.common.cancel" severity="secondary" text @click="visible = false"/>
-      <Button :label="isCollection ? strings.newMapDialog.chooseImagesAndCreate : strings.newMapDialog.chooseImageAndCreate" icon="pi pi-image"
-              :loading="creating" @click="onCreate"/>
+      <Button
+          :label="isNoTileset ? strings.newMapDialog.createLabel : (isCollection ? strings.newMapDialog.chooseImagesAndCreate : strings.newMapDialog.chooseImageAndCreate)"
+          :icon="isNoTileset ? 'pi pi-check' : 'pi pi-image'"
+          :loading="creating" @click="onCreate"/>
     </template>
   </Dialog>
 </template>

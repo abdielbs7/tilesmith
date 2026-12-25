@@ -9,9 +9,11 @@ export const en = {
     tileSizeLabel: 'Tile size (px)',
     singleImage: 'Single image',
     collection: 'Image collection',
+    noTilesetYet: 'No tileset yet',
     addProperty: 'Add property',
     namePlaceholder: 'name',
     noProperties: 'No properties',
+    delete: 'Delete',
   },
   app: {
     tools: {
@@ -37,8 +39,11 @@ export const en = {
     rotateCCW: 'Rotate 90° counterclockwise',
     rotateCW: 'Rotate 90° clockwise',
     undo: 'Undo (Ctrl+Z)',
-    redo: 'Redo (Ctrl+Shift+Z)',
+    redo: 'Redo (Ctrl+Y or Ctrl+Shift+Z)',
     layerOffset: 'Offset the active layer (drag on the map)',
+    panelTileset: 'Tileset',
+    panelLayers: 'Layers',
+    panelProperties: 'Properties',
     zoomOut: 'Zoom out (Ctrl+-)',
     zoomReset: 'Reset zoom (Ctrl+0)',
     zoomIn: 'Zoom in (Ctrl++, or Ctrl+wheel)',
@@ -46,6 +51,8 @@ export const en = {
     autoMapTitle: 'Apply an automapping rule map to this map',
     mapProperties: 'Map properties',
     newMap: 'New map',
+    newProject: 'New project',
+    openProject: 'Open project',
     open: 'Open',
     save: 'Save',
     saveAs: 'Save as',
@@ -68,6 +75,7 @@ export const en = {
   documentTabs: {
     untitledMap: 'Untitled map',
     closeTab: 'Close map',
+    projectTooltip: (name) => `Project: ${name}`,
   },
   layersPanel: {
     addTileLayer: 'Add tile layer',
@@ -84,6 +92,12 @@ export const en = {
   mapCanvas: {
     empty: 'Create or open a map to get started',
     defaultTextObject: 'Text',
+    contextUndo: 'Undo',
+    contextRedo: 'Redo',
+    contextCut: 'Cut',
+    contextCopy: 'Copy',
+    contextPaste: 'Paste',
+    contextDeselect: 'Deselect',
   },
   minimapOverlay: {
     title: 'Click to jump to that part of the map',
@@ -106,12 +120,20 @@ export const en = {
     mapSizeLabel: 'Map size (tiles)',
     chooseImageAndCreate: 'Choose image and create',
     chooseImagesAndCreate: 'Choose images and create',
+    createLabel: 'Create',
   },
   addTilesetDialog: {
     header: 'Add tileset',
     collectionHint: 'One image per tile (e.g. one building per file), each its own size — chosen next.',
     chooseImageAndAdd: 'Choose image and add',
     chooseImagesAndAdd: 'Choose images and add',
+  },
+  newProjectDialog: {
+    header: 'New project',
+    nameLabel: 'Project name',
+    namePlaceholder: 'My game',
+    hint: 'Maps, tilesets and images created in this project are kept in their own folders instead of all mixed together. You can still create or open standalone maps without a project at any time.',
+    create: 'Create project',
   },
   propertiesPanel: {
     noSelection: 'No selection',
@@ -157,6 +179,7 @@ export const en = {
     cornerTopRight: 'Top-right corner',
     cornerBottomLeft: 'Bottom-left corner',
     cornerBottomRight: 'Bottom-right corner',
+    terrainSetsHeader: 'Terrain Sets',
     defaultTerrainSetName: 'Terrain',
     noTerrainSet: 'No Terrain Set',
     newTerrainSet: 'New Terrain Set',
@@ -175,6 +198,15 @@ export const en = {
     collisionCount: (count) => `${count} collision shape(s)`,
     noCollision: 'No collision',
     editCollision: 'Edit collision',
+    deleteTileset: 'Delete this tileset',
+    deleteTilesetHeader: 'Delete tileset',
+    deleteTilesetMessage: (name, affected, everSaved, sharedWith) => {
+      let msg = `Delete "${name}"?`
+      if (affected > 0) msg += ` ${affected} painted cell(s) using it will be cleared (undoable).`
+      if (everSaved) msg += ' Its file and image will also be deleted from disk if they already exist there — that part cannot be undone.'
+      if (sharedWith.length) msg += ` Also referenced by open map(s): ${sharedWith.join(', ')}.`
+      return msg
+    },
   },
   settingsDialog: {
     header: 'Settings',

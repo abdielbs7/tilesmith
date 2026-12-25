@@ -90,6 +90,22 @@ export function selectSameTile(startIndex) {
   setSelection(cells)
 }
 
+// cutSelection copia la seleccion tal cual (misma forma que copySelection) y
+// despues vacia esas celdas en la capa activa, pasando por el mismo
+// begin/paint/endStroke que una pincelada a mano -- asi el deshacer ya
+// existente lo cubre sin historial nuevo. El flujo de "mover a otro lado" no
+// necesita logica de pegado aparte: con algo en editor.clipboard, un click
+// simple en el canvas (herramienta 'select') ya pega ahi (ver MapCanvas.vue).
+export function cutSelection() {
+  const layer = activeLayer()
+  const cells = editor.selection?.cells
+  if (!layer || layer.type !== 'tilelayer' || !cells?.length) return
+  copySelection()
+  beginStroke()
+  for (const index of cells) paintTile(index, 0)
+  endStroke()
+}
+
 export function copySelection() {
   const layer = activeLayer()
   const cells = editor.selection?.cells

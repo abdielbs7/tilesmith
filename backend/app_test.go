@@ -82,7 +82,7 @@ func TestNewMapSaveOpenRoundTrip(t *testing.T) {
 	state.MapData.Layers[0].Data[5] = 4 // tile local 3, ultima celda
 
 	mapPath := filepath.Join(dir, "mapa.json")
-	if err := app.SaveMap(mapPath, *state); err != nil {
+	if err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 
@@ -190,7 +190,7 @@ func TestObjectLayerRoundTrip(t *testing.T) {
 	state.MapData.Layers = append(state.MapData.Layers, objectLayer)
 
 	mapPath := filepath.Join(dir, "mapa.json")
-	if err := app.SaveMap(mapPath, *state); err != nil {
+	if err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 
@@ -260,7 +260,7 @@ func TestTileAnimationRoundTrip(t *testing.T) {
 	}
 
 	mapPath := filepath.Join(dir, "mapa.json")
-	if err := app.SaveMap(mapPath, *state); err != nil {
+	if err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 
@@ -315,7 +315,7 @@ func TestApplyAutoMapEndToEnd(t *testing.T) {
 		Name: "output_Ground", Type: "tilelayer", Visible: true,
 	})
 	ruleMapPath := filepath.Join(dir, "regla.json")
-	if err := app.SaveMap(ruleMapPath, *ruleState); err != nil {
+	if err := app.SaveMap(ruleMapPath, *ruleState, ProjectLayout{}); err != nil {
 		t.Fatalf("SaveMap (regla): %v", err)
 	}
 
@@ -367,7 +367,7 @@ func TestApplyAutoMapRejectsMismatchedTileset(t *testing.T) {
 		t.Fatalf("NewMap (regla): %v", err)
 	}
 	ruleMapPath := filepath.Join(ruleDir, "regla.json")
-	if err := app.SaveMap(ruleMapPath, *ruleState); err != nil {
+	if err := app.SaveMap(ruleMapPath, *ruleState, ProjectLayout{}); err != nil {
 		t.Fatalf("SaveMap (regla): %v", err)
 	}
 
@@ -395,7 +395,7 @@ func TestMapLevelPropertiesRoundTrip(t *testing.T) {
 	}
 
 	mapPath := filepath.Join(dir, "mapa.json")
-	if err := app.SaveMap(mapPath, *state); err != nil {
+	if err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 	reopened, err := app.OpenMap(mapPath)
@@ -471,7 +471,7 @@ func TestCollectionTilesetRoundTrip(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(mapPath), 0o755); err != nil {
 		t.Fatalf("creando carpeta de salida: %v", err)
 	}
-	if err := app.SaveMap(mapPath, *state); err != nil {
+	if err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 
@@ -542,7 +542,7 @@ func TestAddTilesetToExistingMap(t *testing.T) {
 	state.MapData.Layers[0].Data[0] = nextFirstGid + 1 // el granero (tile local 1)
 
 	mapPath := filepath.Join(dir, "pueblo.json")
-	if err := app.SaveMap(mapPath, *state); err != nil {
+	if err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 
@@ -597,7 +597,7 @@ func TestTextAndTileObjectRoundTrip(t *testing.T) {
 	state.MapData.Layers = append(state.MapData.Layers, objectLayer)
 
 	mapPath := filepath.Join(dir, "mapa.json")
-	if err := app.SaveMap(mapPath, *state); err != nil {
+	if err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 
@@ -631,7 +631,7 @@ func TestLayerLockedRoundTrip(t *testing.T) {
 	state.MapData.Layers[0].Locked = true
 
 	mapPath := filepath.Join(dir, "mapa.json")
-	if err := app.SaveMap(mapPath, *state); err != nil {
+	if err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 
@@ -678,7 +678,7 @@ func TestFlippedGidRoundTrip(t *testing.T) {
 	state.MapData.Layers[0].Data[0] = flippedGid
 
 	mapPath := filepath.Join(dir, "mapa.json")
-	if err := app.SaveMap(mapPath, *state); err != nil {
+	if err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 
@@ -718,7 +718,7 @@ func TestTileCollisionRoundTrip(t *testing.T) {
 	}
 
 	mapPath := filepath.Join(dir, "mapa.json")
-	if err := app.SaveMap(mapPath, *state); err != nil {
+	if err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 
@@ -773,7 +773,7 @@ func TestWangSetRoundTrip(t *testing.T) {
 	}
 
 	mapPath := filepath.Join(dir, "mapa.json")
-	if err := app.SaveMap(mapPath, *state); err != nil {
+	if err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 

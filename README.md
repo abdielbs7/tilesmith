@@ -2,6 +2,8 @@
 
 Cross-platform tile map editor, written in Go. Backend/shell with [Wails](https://wails.io/), interface in Vue 3 + PrimeVue.
 
+![Tilesmith screenshot](docs/screenshot.png)
+
 ## What this is
 
 Tilesmith is an independent, from-scratch reimplementation of a [Tiled](https://www.mapeditor.org/)-style tile map editor. It is not a line-by-line port of Tiled's source code (which is C++/Qt, with a UI architecture very different from Wails+Vue) — that wouldn't be a viable or reasonable starting point.
