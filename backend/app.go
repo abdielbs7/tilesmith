@@ -499,6 +499,10 @@ func resolveProjectDirs(layout ProjectLayout, mapDir string) (tilesetsRoot, imag
 // sin carpeta) hasta que cerrara y reabriera el mapa, y cualquier accion
 // posterior en la misma sesion (borrar, renombrar) resolveria mal la ruta del
 // archivo real.
+//
+// Con proyecto, tambien deja a tilesmith.json apuntando a este mapa (ver
+// updateProjectMapPath) -- asi reabrir el proyecto despues no necesita
+// preguntar cual mapa abrir.
 func (a *App) SaveMap(mapPath string, state EditorState, layout ProjectLayout) (*EditorState, error) {
 	if len(state.Tilesets) != len(state.MapData.TileSets) {
 		return nil, fmt.Errorf("map references %d tileset(s) but %d arrived", len(state.MapData.TileSets), len(state.Tilesets))
@@ -587,6 +591,12 @@ func (a *App) SaveMap(mapPath string, state EditorState, layout ProjectLayout) (
 	}
 	if err := os.WriteFile(mapPath, mapBytes, 0o644); err != nil {
 		return nil, err
+	}
+
+	if layout.ProjectRoot != "" {
+		if err := updateProjectMapPath(layout.ProjectRoot, mapPath); err != nil {
+			return nil, err
+		}
 	}
 	return &state, nil
 }

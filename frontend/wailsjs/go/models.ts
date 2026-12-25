@@ -266,6 +266,7 @@ export namespace backend {
 	    name: string;
 	    tilesetsDir: string;
 	    imagesDir: string;
+	    mapPath?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Project(source);
@@ -276,6 +277,7 @@ export namespace backend {
 	        this.name = source["name"];
 	        this.tilesetsDir = source["tilesetsDir"];
 	        this.imagesDir = source["imagesDir"];
+	        this.mapPath = source["mapPath"];
 	    }
 	}
 	export class ProjectLayout {

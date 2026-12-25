@@ -22,6 +22,13 @@ type Project struct {
 	Name        string `json:"name"`
 	TilesetsDir string `json:"tilesetsDir"`
 	ImagesDir   string `json:"imagesDir"`
+	// MapPath es la ruta (relativa a la raiz del proyecto) del ultimo mapa
+	// guardado -- ver updateProjectMapPath, que la actualiza sola desde
+	// SaveMap. Puramente bookkeeping del editor (como TilesetsDir/ImagesDir):
+	// deja que abrir el proyecto despues salte directo a ese mapa sin
+	// preguntar cual, aunque el proyecto tenga mas de uno guardado en su
+	// raiz. Vacio en un proyecto que todavia no guardo ningun mapa.
+	MapPath string `json:"mapPath,omitempty"`
 }
 
 func defaultProject(name string) Project {
@@ -90,4 +97,31 @@ func (a *App) OpenProject(rootDir string) (*ProjectState, error) {
 		return nil, fmt.Errorf("project file doesn't have the expected format: %w", err)
 	}
 	return &ProjectState{Project: project, Path: path, RootDir: rootDir}, nil
+}
+
+// updateProjectMapPath actualiza el campo MapPath de tilesmith.json para que
+// apunte al mapa que se acaba de guardar. La llama SaveMap (app.go) despues
+// de cada guardado exitoso de un mapa con proyecto asociado -- asi
+// openExistingProject (frontend) puede reabrir ese mapa directo cuando se
+// elige tilesmith.json, sin un segundo dialogo preguntando cual.
+func updateProjectMapPath(projectRoot, mapPath string) error {
+	path := filepath.Join(projectRoot, ProjectFileName)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var project Project
+	if err := json.Unmarshal(data, &project); err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(projectRoot, mapPath)
+	if err != nil {
+		return err
+	}
+	project.MapPath = filepath.ToSlash(rel)
+	out, err := json.MarshalIndent(project, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, out, 0o644)
 }

@@ -149,6 +149,51 @@ func TestSaveMapWithImageSubdir(t *testing.T) {
 	}
 }
 
+// TestSaveMapUpdatesProjectMapPath confirma que guardar un mapa con proyecto
+// asociado deja tilesmith.json apuntando a el (Project.MapPath), y que
+// guardar un segundo mapa distinto en el mismo proyecto actualiza ese puntero
+// al ultimo guardado -- es bookkeeping de "cual abrir por defecto", no un
+// registro de todos los mapas del proyecto.
+func TestSaveMapUpdatesProjectMapPath(t *testing.T) {
+	projectDir := t.TempDir()
+	app := NewApp()
+	projectState, err := app.NewProject(projectDir, "Proyecto", "tilesets", "assets")
+	if err != nil {
+		t.Fatalf("NewProject: %v", err)
+	}
+	layout := ProjectLayout{ProjectRoot: projectState.RootDir, TilesetsDir: projectState.Project.TilesetsDir, ImagesDir: projectState.Project.ImagesDir}
+
+	state, err := app.NewMap(NewMapParams{TileWidth: 32, TileHeight: 32, MapWidth: 2, MapHeight: 2})
+	if err != nil {
+		t.Fatalf("NewMap: %v", err)
+	}
+	mapPath := filepath.Join(projectDir, "mapa.json")
+	if _, err := app.SaveMap(mapPath, *state, layout); err != nil {
+		t.Fatalf("SaveMap: %v", err)
+	}
+
+	reopened, err := app.OpenProject(projectDir)
+	if err != nil {
+		t.Fatalf("OpenProject: %v", err)
+	}
+	if reopened.Project.MapPath != "mapa.json" {
+		t.Errorf("MapPath tras guardar mapa.json = %q, queria \"mapa.json\"", reopened.Project.MapPath)
+	}
+
+	// Un segundo mapa guardado en el mismo proyecto pasa a ser el "ultimo".
+	otroPath := filepath.Join(projectDir, "otro.json")
+	if _, err := app.SaveMap(otroPath, *state, layout); err != nil {
+		t.Fatalf("SaveMap (otro.json): %v", err)
+	}
+	reopened, err = app.OpenProject(projectDir)
+	if err != nil {
+		t.Fatalf("OpenProject: %v", err)
+	}
+	if reopened.Project.MapPath != "otro.json" {
+		t.Errorf("MapPath tras guardar otro.json = %q, queria \"otro.json\"", reopened.Project.MapPath)
+	}
+}
+
 // TestRenameTilesetMovesFilesOnDisk confirma que renombrar un tileset ya
 // guardado (nombre y subcarpeta de imagen) mueve de verdad el .json y la
 // imagen en disco, sin dejar archivos huerfanos.

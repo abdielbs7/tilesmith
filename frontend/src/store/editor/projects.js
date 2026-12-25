@@ -61,10 +61,14 @@ export async function createNewProject({name, tilesetsDir, imagesDir, tileWidth,
 // en ningun otro editor. Si se elige un mapa puntual, se abre ESE directo ya
 // asociado al proyecto (ver openProjectMap, para que las subcarpetas de
 // imagenes de cada tileset se recuperen bien) -- un solo paso, sin preguntar
-// de nuevo que mapa. Si se elige tilesmith.json mismo, recien ahi hace falta
-// un segundo dialogo para saber cual mapa abrir (o ninguno: cae a una
+// de nuevo que mapa. Si se elige tilesmith.json mismo, el propio proyecto ya
+// sabe cual fue el ultimo mapa guardado (project.mapPath, ver
+// updateProjectMapPath en el backend) y se abre directo, sin dialogo; solo si
+// ese campo esta vacio (proyecto sin ningun mapa guardado todavia) o el
+// archivo que apuntaba ya no esta (se borro/movio a mano) se cae al dialogo
+// de "que mapa" de toda la vida -- y si tampoco ahi se elige nada, a una
 // pestaña nueva vacia, guardada de una como DEFAULT_PROJECT_MAP_NAME, igual
-// que createNewProject). Si la carpeta del archivo elegido no tiene
+// que createNewProject. Si la carpeta del archivo elegido no tiene
 // tilesmith.json, OpenProject tira error solo -- es intencional: esta accion
 // es explicitamente "abrir proyecto", para un mapa de verdad suelto esta la
 // opcion aparte del desplegable (ver openMapFromDisk).
@@ -75,6 +79,14 @@ export async function openExistingProject() {
   const projectState = await OpenProject(rootDir)
 
   if (baseNameOfPath(path) === PROJECT_FILE_NAME) {
+    if (projectState.project.mapPath) {
+      try {
+        return await openProjectMap(`${rootDir}/${projectState.project.mapPath}`, projectState)
+      } catch {
+        // El mapa que el proyecto recordaba ya no esta -- seguir abajo con
+        // el dialogo de siempre en vez de dejar sin abrir nada.
+      }
+    }
     const mapPath = await PickMapFileToOpen(rootDir)
     if (mapPath) {
       return openProjectMap(mapPath, projectState)
