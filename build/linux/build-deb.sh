@@ -16,11 +16,22 @@ echo "==> Compilando Tilesmith (wails build)"
 
 echo "==> Armando el arbol del paquete en $DEB"
 rm -rf "$DEB"
-mkdir -p "$DEB/DEBIAN" "$DEB/usr/bin" "$DEB/usr/share/applications" \
-         "$DEB/usr/share/icons/hicolor/1024x1024/apps"
+mkdir -p "$DEB/DEBIAN" "$DEB/usr/bin" "$DEB/usr/share/applications"
 
 cp "$ROOT/build/bin/tilesmith" "$DEB/usr/bin/tilesmith"
-cp "$ROOT/build/appicon.png" "$DEB/usr/share/icons/hicolor/1024x1024/apps/tilesmith.png"
+
+# El tema hicolor del sistema SOLO busca icono en los tamaños que declara su
+# propio index.theme (16 a 512, mas scalable) -- 1024x1024 no es uno de esos,
+# asi que un icono guardado ahi queda invisible para GNOME/GTK (cae al icono
+# generico). Generamos los tamanos estandar a partir del PNG de 1024x1024.
+for size in 16 24 32 48 64 128 256 512; do
+  mkdir -p "$DEB/usr/share/icons/hicolor/${size}x${size}/apps"
+  python3 -c "
+from PIL import Image
+im = Image.open('$ROOT/build/appicon.png').convert('RGBA')
+im.resize(($size, $size), Image.LANCZOS).save('$DEB/usr/share/icons/hicolor/${size}x${size}/apps/tilesmith.png')
+"
+done
 
 cat > "$DEB/usr/share/applications/tilesmith.desktop" <<'EOF'
 [Desktop Entry]
@@ -49,7 +60,7 @@ Description: Editor de mapas de tiles compatible con el formato de Tiled
 EOF
 
 chmod -R 755 "$DEB/usr"
-chmod 644 "$DEB/usr/share/applications/tilesmith.desktop" "$DEB/usr/share/icons/hicolor/1024x1024/apps/tilesmith.png"
+find "$DEB/usr/share" -type f -exec chmod 644 {} +
 chmod 755 "$DEB/usr/bin/tilesmith"
 
 dpkg-deb --build --root-owner-group "$DEB" "$OUT"

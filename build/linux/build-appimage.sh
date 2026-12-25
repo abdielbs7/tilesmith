@@ -16,12 +16,23 @@ echo "==> Compilando Tilesmith (wails build)"
 
 echo "==> Armando el AppDir en $APPDIR"
 rm -rf "$APPDIR"
-mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/applications" \
-         "$APPDIR/usr/share/icons/hicolor/1024x1024/apps" "$LIBDIR"
+mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/applications" "$LIBDIR"
 
 cp "$ROOT/build/bin/tilesmith" "$APPDIR/usr/bin/tilesmith"
-cp "$ROOT/build/appicon.png" "$APPDIR/usr/share/icons/hicolor/1024x1024/apps/tilesmith.png"
 cp "$ROOT/build/appicon.png" "$APPDIR/tilesmith.png"
+
+# El tema hicolor del sistema SOLO busca icono en los tamanos que declara su
+# propio index.theme (16 a 512, mas scalable) -- 1024x1024 no es uno de esos,
+# asi que si esto se integra al menu (appimaged, --install) el icono quedaria
+# invisible. Generamos los tamanos estandar a partir del PNG de 1024x1024.
+for size in 16 24 32 48 64 128 256 512; do
+  mkdir -p "$APPDIR/usr/share/icons/hicolor/${size}x${size}/apps"
+  python3 -c "
+from PIL import Image
+im = Image.open('$ROOT/build/appicon.png').convert('RGBA')
+im.resize(($size, $size), Image.LANCZOS).save('$APPDIR/usr/share/icons/hicolor/${size}x${size}/apps/tilesmith.png')
+"
+done
 
 cat > "$APPDIR/usr/share/applications/tilesmith.desktop" <<'EOF'
 [Desktop Entry]
