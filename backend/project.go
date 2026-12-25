@@ -47,14 +47,6 @@ func (a *App) PickNewProjectFolder() (string, error) {
 	})
 }
 
-// PickExistingProjectFolder abre el dialogo nativo para elegir la carpeta
-// raiz de un proyecto ya existente (la que contiene su tilesmith.json).
-func (a *App) PickExistingProjectFolder() (string, error) {
-	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{
-		Title: "Open project folder",
-	})
-}
-
 // NewProject crea las subcarpetas de tilesets/imagenes y escribe
 // tilesmith.json en la raiz de rootDir.
 func (a *App) NewProject(rootDir, name, tilesetsDir, imagesDir string) (*ProjectState, error) {

@@ -38,10 +38,6 @@ export function PickAutoMapRuleFile() {
   return window['go']['backend']['App']['PickAutoMapRuleFile']();
 }
 
-export function PickExistingProjectFolder() {
-  return window['go']['backend']['App']['PickExistingProjectFolder']();
-}
-
 export function PickMapFileToOpen(arg1) {
   return window['go']['backend']['App']['PickMapFileToOpen'](arg1);
 }

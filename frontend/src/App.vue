@@ -16,7 +16,6 @@ import MapCanvas from './components/MapCanvas.vue'
 import LayersPanel from './components/LayersPanel.vue'
 import PropertiesPanel from './components/PropertiesPanel.vue'
 import NewMapDialog from './components/NewMapDialog.vue'
-import NewProjectDialog from './components/NewProjectDialog.vue'
 import MapPropertiesDialog from './components/MapPropertiesDialog.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
 import DocumentTabs from './components/DocumentTabs.vue'
@@ -65,7 +64,6 @@ watch(locale, (code) => {
   primevue.config.locale = primeLocales[code] || primeLocales.en
 }, {immediate: true})
 const showNewMapDialog = ref(false)
-const showNewProjectDialog = ref(false)
 const showMapPropertiesDialog = ref(false)
 const showSettingsDialog = ref(false)
 
@@ -157,17 +155,20 @@ async function onOpenProject() {
   }
 }
 
-// Items del desplegable de los SplitButton de "Nuevo mapa"/"Abrir" -- la
-// accion principal (click directo en el boton) sigue siendo la de siempre
-// (mapa suelto, sin proyecto); el proyecto liviano es una opcion mas, no un
-// reemplazo.
+// "Nuevo" quedo como un solo boton: el propio NewMapDialog pregunta si lo
+// que se quiere es un proyecto (por defecto) o un mapa suelto, asi que ya no
+// hace falta un SplitButton con esa eleccion aparte en la toolbar.
+//
+// "Abrir" si sigue siendo un SplitButton: la accion principal ahora es
+// abrir-como-proyecto (onOpenProject, ver openExistingProject en
+// projects.js) -- un solo dialogo de archivo que acepta tanto tilesmith.json
+// como cualquiera de los mapas del proyecto. El desplegable deja la opcion
+// explicita de abrir un mapa SUELTO, ignorando cualquier proyecto del que
+// pueda formar parte (ver openMapFromDisk).
 // computed (no un array plano) para que el texto siga al idioma elegido en
 // Configuracion incluso despues de montar la toolbar una sola vez al
 // arrancar la app.
-const newMapMenuItems = computed(() => [
-  {label: strings.app.newProject, icon: 'pi pi-folder-plus', command: () => (showNewProjectDialog.value = true)},
-])
-const openMenuItems = computed(() => [{label: strings.app.openProject, icon: 'pi pi-folder', command: onOpenProject}])
+const openMenuItems = computed(() => [{label: strings.app.openLooseMap, icon: 'pi pi-file', command: onOpen}])
 
 async function onSave() {
   try {
@@ -271,6 +272,11 @@ function onKeydown(ev) {
   if (ctrlOrCmd && ev.key.toLowerCase() === 'w') {
     ev.preventDefault()
     if (editor.activeDocumentIndex >= 0) requestCloseDocument(editor.activeDocumentIndex)
+    return
+  }
+  if (ctrlOrCmd && ev.key.toLowerCase() === 's') {
+    ev.preventDefault()
+    if (editor.mapData) onSave()
     return
   }
   if (ctrlOrCmd && ev.key === 'Tab') {
@@ -380,8 +386,8 @@ onUnmounted(() => {
         <Button icon="pi pi-sparkles" text :disabled="!editor.mapData" :title="strings.app.autoMapTitle" @click="onAutoMap"/>
         <Button icon="pi pi-map" text :disabled="!editor.mapData" :title="strings.app.mapProperties"
                 @click="showMapPropertiesDialog = true"/>
-        <SplitButton icon="pi pi-plus" text :model="newMapMenuItems" :title="strings.app.newMap" @click="showNewMapDialog = true"/>
-        <SplitButton icon="pi pi-folder-open" text :model="openMenuItems" :title="strings.app.open" @click="onOpen"/>
+        <Button icon="pi pi-plus" text :title="strings.app.new" @click="showNewMapDialog = true"/>
+        <SplitButton icon="pi pi-folder-open" text :model="openMenuItems" :title="strings.app.openProject" @click="onOpenProject"/>
         <Button icon="pi pi-save" text :disabled="!editor.mapData" :title="strings.app.save" @click="onSave"/>
         <Button icon="pi pi-copy" text :disabled="!editor.mapData" :title="strings.app.saveAs" @click="onSaveAs"/>
         <Button icon="pi pi-clone" text :disabled="editor.documents.length < 2" :title="strings.app.saveAll" @click="onSaveAll"/>
@@ -411,7 +417,6 @@ onUnmounted(() => {
     </Splitter>
 
     <NewMapDialog v-model:visible="showNewMapDialog"/>
-    <NewProjectDialog v-model:visible="showNewProjectDialog"/>
     <MapPropertiesDialog v-model:visible="showMapPropertiesDialog"/>
     <SettingsDialog v-model:visible="showSettingsDialog"/>
     <Toast position="bottom-right"/>

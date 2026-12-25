@@ -20,8 +20,6 @@ export function OpenProject(arg1:string):Promise<backend.ProjectState>;
 
 export function PickAutoMapRuleFile():Promise<string>;
 
-export function PickExistingProjectFolder():Promise<string>;
-
 export function PickMapFileToOpen(arg1:string):Promise<string>;
 
 export function PickMapSaveLocation(arg1:string,arg2:string):Promise<string>;

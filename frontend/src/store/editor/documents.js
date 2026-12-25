@@ -94,7 +94,7 @@ function joinRelativePath(baseDir, relPath) {
   return '/' + out.join('/')
 }
 
-function dirOfPath(path) {
+export function dirOfPath(path) {
   const normalized = path.replace(/\\/g, '/')
   const idx = normalized.lastIndexOf('/')
   return idx === -1 ? '' : normalized.slice(0, idx)
@@ -236,7 +236,11 @@ function applySavedState(doc, saved) {
   doc.tilesets = (saved.tilesets || []).map((bundle) => ({...bundle, imageSubdir: bundle.imageSubdir || ''}))
 }
 
-async function saveMapToPath(path) {
+// Exportada para que projects.js guarde de una el mapa recien creado de un
+// proyecto nuevo, sin pasar por el dialogo de "elegir ubicacion" (ver
+// createNewProject): el proyecto ya fija su carpeta raiz, asi que no hay nada
+// que preguntar.
+export async function saveMapToPath(path) {
   const saved = await SaveMap(path, {mapData: editor.mapData, tilesets: editor.tilesets}, layoutForDoc(editor))
   applySavedState(editor, saved)
   editor.currentMapPath = path
