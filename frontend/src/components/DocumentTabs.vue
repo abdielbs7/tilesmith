@@ -10,12 +10,28 @@ const emit = defineEmits(['close'])
 
 const tabs = computed(() => listDocuments())
 
+// El nombre del proyecto puede quedar vacio (campo opcional al crearlo, ver
+// NewMapDialog.vue) -- ahi se usa el nombre de la carpeta raiz como
+// respaldo, para que dos proyectos sin nombre abiertos a la vez igual se
+// puedan distinguir por su carpeta.
+function projectDisplayName(doc) {
+  if (doc.projectName) return doc.projectName
+  if (doc.projectRootDir) return doc.projectRootDir.replace(/\\/g, '/').split('/').pop()
+  return ''
+}
+
 // Nombre de pestaña: el archivo (sin ruta) o "Untitled map" si nunca se
-// guardo; un "*" adelante si tiene cambios sin guardar -- mismo indicador
-// (sin icono aparte) que usa Tiled real.
+// guardo, con el nombre del proyecto adelante (si lo tiene) -- el mapa
+// principal de todo proyecto se llama siempre "mapa.json" (ver
+// DEFAULT_PROJECT_MAP_NAME en projects.js), asi que sin esto dos proyectos
+// abiertos a la vez son indistinguibles en la pestaña. Un "*" adelante de
+// todo si tiene cambios sin guardar -- mismo indicador (sin icono aparte)
+// que usa Tiled real.
 function labelFor(doc) {
   const name = doc.path ? doc.path.split('/').pop() : strings.documentTabs.untitledMap
-  return doc.dirty ? `* ${name}` : name
+  const project = projectDisplayName(doc)
+  const full = project ? `${project}/${name}` : name
+  return doc.dirty ? `* ${full}` : full
 }
 
 function onTabChange(value) {
@@ -29,7 +45,7 @@ function onTabChange(value) {
       <TabList>
         <Tab v-for="doc in tabs" :key="doc.index" :value="doc.index">
           <span class="doc-tab">
-            <i v-if="doc.projectName" class="pi pi-folder doc-tab-project" :title="strings.documentTabs.projectTooltip(doc.projectName)"></i>
+            <i v-if="projectDisplayName(doc)" class="pi pi-folder doc-tab-project" :title="strings.documentTabs.projectTooltip(projectDisplayName(doc))"></i>
             <span class="doc-tab-label" :title="doc.path || strings.documentTabs.untitledMap">{{ labelFor(doc) }}</span>
             <i class="pi pi-times" :title="strings.documentTabs.closeTab" @click.stop="emit('close', doc.index)"></i>
           </span>

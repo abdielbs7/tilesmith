@@ -66,14 +66,21 @@ function findOpenDocumentIndex(path) {
 
 // listDocuments es lo que consume DocumentTabs.vue: una entrada por pestaña,
 // con su path/dirty/proyecto "en vivo" sea cual sea el documento activo.
+// projectRootDir viaja aparte de projectName porque un proyecto puede
+// quedar sin nombre (el campo es opcional, ver NewMapDialog.vue) -- ahi
+// DocumentTabs.vue cae a la carpeta raiz para que dos "mapa.json" de
+// proyectos distintos se sigan pudiendo distinguir en la pestaña.
 export function listDocuments() {
   return editor.documents.map((_, i) => {
     const isActive = i === editor.activeDocumentIndex
+    const project = isActive ? editor.currentProject : editor.documents[i].currentProject
+    const projectRootDir = isActive ? editor.currentProjectRootDir : editor.documents[i].currentProjectRootDir
     return {
       index: i,
       path: documentPath(i),
       dirty: isActive ? editor.dirty : editor.documents[i].dirty,
-      projectName: (isActive ? editor.currentProject : editor.documents[i].currentProject)?.name ?? '',
+      projectName: project?.name ?? '',
+      projectRootDir: projectRootDir || '',
     }
   })
 }
