@@ -37,6 +37,7 @@ import {
   FLIP_V,
   FLIP_D,
   resolveTerrainGid,
+  stampGroupAt,
 } from '../store/editor'
 import {strings} from '../strings'
 import MinimapOverlay from './MinimapOverlay.vue'
@@ -563,6 +564,19 @@ function onMouseDown(ev) {
     } else {
       drawingObject = {tool: editor.objectTool, startX: x, startY: y, curX: x, curY: y}
     }
+    draw()
+    return
+  }
+
+  // Grupo de tiles armado (ver tile-groups.js): un solo clic estampa todo el
+  // bloque de una vez. Antes del fallback de pintado continuo de mas abajo
+  // (painting = true) a proposito -- arrastrar con un grupo armado estamparia
+  // la casa varias veces seguidas sin querer, peor que el problema que esto
+  // resuelve.
+  if (editor.tool === 'stamp' && editor.activeTileGroupIndex !== null) {
+    const index = cellIndexAt(ev)
+    if (index === null) return
+    stampGroupAt(index % layer.width, Math.floor(index / layer.width))
     draw()
     return
   }

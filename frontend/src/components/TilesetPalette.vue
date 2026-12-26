@@ -36,6 +36,11 @@ import {
   WANG_TOP_RIGHT,
   WANG_BOTTOM_LEFT,
   WANG_BOTTOM_RIGHT,
+  activeTileGroups,
+  addTileGroup,
+  removeTileGroup,
+  armTileGroup,
+  disarmTileGroup,
 } from '../store/editor'
 import AddTilesetDialog from './AddTilesetDialog.vue'
 import TileCollisionDialog from './TileCollisionDialog.vue'
@@ -50,6 +55,7 @@ const showCollisionDialog = ref(false)
 const renamingIndex = ref(null)
 const terrainCollapsed = ref(false)
 const animCollapsed = ref(false)
+const groupsCollapsed = ref(false)
 
 const bundle = computed(() => activeTileset())
 const tileset = computed(() => bundle.value?.tileset ?? null)
@@ -114,6 +120,104 @@ const thumbSize = computed(() => 32 * editor.paletteZoom)
 
 function selectTile(localId) {
   editor.selectedGid = firstGid.value + localId
+}
+
+// --- Grupos de tiles (tile-groups.js): seleccionar un rectangulo de celdas
+// en la grilla de abajo para poder agruparlas y estamparlas de una sola vez.
+// Un click SIN arrastre sigue siendo "elegir un tile suelto" (comportamiento
+// de toda la vida, ver onGridMouseUp); arrastrar mas de una celda arma
+// tileRectSelection en vez de tocar selectedGid. --------------------------
+
+const tileRectSelection = ref(null) // {col0, row0, col1, row1} en celdas, o null
+const newGroupName = ref('')
+let draggingTileRect = false
+let dragStartCell = null
+
+const tileRectCellCount = computed(() => {
+  const sel = tileRectSelection.value
+  if (!sel) return 0
+  return (sel.col1 - sel.col0 + 1) * (sel.row1 - sel.row0 + 1)
+})
+
+const armedTileGroup = computed(() => {
+  if (editor.activeTileGroupIndex === null) return null
+  return activeTileGroups()[editor.activeTileGroupIndex] ?? null
+})
+
+function cellAtEvent(ev) {
+  const canvas = canvasRef.value
+  const rect = canvas.getBoundingClientRect()
+  const scaleX = canvas.width / rect.width
+  const scaleY = canvas.height / rect.height
+  const x = (ev.clientX - rect.left) * scaleX
+  const y = (ev.clientY - rect.top) * scaleY
+  const col = Math.min(Math.max(Math.floor(x / tileset.value.tilewidth), 0), columns.value - 1)
+  const row = Math.min(Math.max(Math.floor(y / tileset.value.tileheight), 0), rows.value - 1)
+  return {col, row}
+}
+
+function onGridMouseDown(ev) {
+  if (ev.button !== 0) return
+  dragStartCell = cellAtEvent(ev)
+  draggingTileRect = true
+  tileRectSelection.value = {col0: dragStartCell.col, row0: dragStartCell.row, col1: dragStartCell.col, row1: dragStartCell.row}
+  window.addEventListener('mousemove', onGridMouseMove)
+  window.addEventListener('mouseup', onGridMouseUp)
+}
+
+function onGridMouseMove(ev) {
+  if (!draggingTileRect) return
+  const {col, row} = cellAtEvent(ev)
+  tileRectSelection.value = {
+    col0: Math.min(dragStartCell.col, col), row0: Math.min(dragStartCell.row, row),
+    col1: Math.max(dragStartCell.col, col), row1: Math.max(dragStartCell.row, row),
+  }
+  draw()
+}
+
+function onGridMouseUp() {
+  if (!draggingTileRect) return
+  draggingTileRect = false
+  window.removeEventListener('mousemove', onGridMouseMove)
+  window.removeEventListener('mouseup', onGridMouseUp)
+  const sel = tileRectSelection.value
+  if (sel && sel.col0 === sel.col1 && sel.row0 === sel.row1) {
+    // Sin arrastre real: un click de toda la vida, elegir un tile suelto y
+    // soltar cualquier grupo que estuviera armado (volver al pintado normal).
+    selectTile(sel.row0 * columns.value + sel.col0)
+    tileRectSelection.value = null
+    disarmTileGroup()
+  }
+  draw()
+}
+
+function selectGroupRow(index) {
+  const group = activeTileGroups()[index]
+  if (!group) return
+  armTileGroup(index)
+  const col0 = group.tile % columns.value
+  const row0 = Math.floor(group.tile / columns.value)
+  tileRectSelection.value = {col0, row0, col1: col0 + group.width - 1, row1: row0 + group.height - 1}
+  draw()
+}
+
+function removeGroupRow(index) {
+  removeTileGroup(index)
+  tileRectSelection.value = null
+  draw()
+}
+
+function confirmCreateGroup() {
+  const sel = tileRectSelection.value
+  if (!sel || tileRectCellCount.value <= 1) return
+  const width = sel.col1 - sel.col0 + 1
+  const height = sel.row1 - sel.row0 + 1
+  const tile = sel.row0 * columns.value + sel.col0
+  const name = newGroupName.value.trim() || strings.tilesetPalette.defaultTileGroupName(activeTileGroups().length + 1)
+  addTileGroup(name, tile, width, height)
+  newGroupName.value = ''
+  armTileGroup(activeTileGroups().length - 1)
+  draw()
 }
 
 function onTabChange(value) {
@@ -323,6 +427,18 @@ function drawGridAndSelection(ctx) {
     ctx.stroke()
   }
 
+  // Rectangulo de grupo (en arrastre o ya armado) tiene prioridad sobre el
+  // recuadro de un solo tile -- son mutuamente excluyentes en la practica: un
+  // click sin arrastre limpia tileRectSelection y vuelve a elegir un tile
+  // suelto (ver onGridMouseUp).
+  if (tileRectSelection.value) {
+    const {col0, row0, col1, row1} = tileRectSelection.value
+    ctx.strokeStyle = '#5B8DEF'
+    ctx.lineWidth = 2
+    ctx.strokeRect(col0 * tw + 1, row0 * th + 1, (col1 - col0 + 1) * tw - 2, (row1 - row0 + 1) * th - 2)
+    return
+  }
+
   const localId = editor.selectedGid - firstGid.value
   if (localId >= 0 && localId < tileset.value.tilecount) {
     const col = localId % columns.value
@@ -331,23 +447,6 @@ function drawGridAndSelection(ctx) {
     ctx.lineWidth = 2
     ctx.strokeRect(col * tw + 1, row * th + 1, tw - 2, th - 2)
   }
-}
-
-function onClick(ev) {
-  const canvas = canvasRef.value
-  const rect = canvas.getBoundingClientRect()
-  const scaleX = canvas.width / rect.width
-  const scaleY = canvas.height / rect.height
-  const x = (ev.clientX - rect.left) * scaleX
-  const y = (ev.clientY - rect.top) * scaleY
-  const tw = tileset.value.tilewidth
-  const th = tileset.value.tileheight
-  const col = Math.floor(x / tw)
-  const row = Math.floor(y / th)
-  const localId = row * columns.value + col
-  if (localId < 0 || localId >= tileset.value.tilecount) return
-  editor.selectedGid = firstGid.value + localId
-  draw()
 }
 
 // flush: 'post' es necesario (no el default 'pre'): el <canvas> recien
@@ -367,9 +466,19 @@ onUnmounted(() => {
   window.removeEventListener('mouseup', onWindowMouseUp)
   window.removeEventListener('mousemove', onTabPointerMove)
   window.removeEventListener('mouseup', onTabPointerUp)
+  window.removeEventListener('mousemove', onGridMouseMove)
+  window.removeEventListener('mouseup', onGridMouseUp)
 })
 watch(() => bundle.value?.tilesetImageDataUrl, draw, {flush: 'post'})
-watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
+watch(
+    () => editor.activeTilesetIndex,
+    () => {
+      tileRectSelection.value = null
+      newGroupName.value = ''
+      draw()
+    },
+    {flush: 'post'},
+)
 </script>
 
 <template>
@@ -422,7 +531,7 @@ watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
             </div>
           </div>
           <div v-else class="canvas-stack">
-            <canvas ref="canvasRef" :style="displayStyle" @click="onClick"></canvas>
+            <canvas ref="canvasRef" :style="displayStyle" @mousedown="onGridMouseDown"></canvas>
             <div v-if="editor.terrainEditMode && wangSet" class="terrain-overlay" :style="selectedCellStyle">
               <div class="tq" :style="{background: cornerBg(selectedCorners.tl)}" :title="strings.tilesetPalette.cornerTopLeft"
                    @click.stop="cycleTerrainCorner(selectedLocalId, WANG_TOP_LEFT)"></div>
@@ -434,6 +543,29 @@ watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
                    @click.stop="cycleTerrainCorner(selectedLocalId, WANG_BOTTOM_RIGHT)"></div>
             </div>
           </div>
+        </div>
+
+        <div v-if="!isCollection" class="tile-groups-editor">
+          <div class="section-header" @click="groupsCollapsed = !groupsCollapsed">
+            <i class="pi" :class="groupsCollapsed ? 'pi-chevron-right' : 'pi-chevron-down'"></i>
+            <span>{{ strings.tilesetPalette.tileGroupsHeader }}</span>
+          </div>
+          <template v-if="!groupsCollapsed">
+          <div v-if="tileRectSelection && tileRectCellCount > 1" class="add-group-row">
+            <InputText v-model="newGroupName" size="small" :placeholder="strings.tilesetPalette.tileGroupNamePlaceholder" style="flex: 1; min-width: 0"/>
+            <Button icon="pi pi-plus" size="small" :label="strings.tilesetPalette.createTileGroup" @click="confirmCreateGroup"/>
+          </div>
+          <div
+              v-for="(group, i) in activeTileGroups()" :key="i" class="tile-group-row"
+              :class="{active: editor.activeTileGroupIndex === i}" @click="selectGroupRow(i)"
+          >
+            <span class="tile-group-name">{{ group.name }}</span>
+            <span class="tile-group-size">{{ group.width }}×{{ group.height }}</span>
+            <i class="pi pi-trash" :title="strings.tilesetPalette.removeTileGroup" @click.stop="removeGroupRow(i)"></i>
+          </div>
+          <p v-if="!activeTileGroups().length" class="hint">{{ strings.tilesetPalette.tileGroupsHint }}</p>
+          <p v-else-if="armedTileGroup" class="hint">{{ strings.tilesetPalette.tileGroupArmedHint(armedTileGroup.name) }}</p>
+          </template>
         </div>
 
         <div v-if="!isCollection" class="terrain-editor">
@@ -805,5 +937,54 @@ watch(() => editor.activeTilesetIndex, draw, {flush: 'post'})
   align-items: center;
   gap: 0.4rem;
   margin-top: 0.4rem;
+}
+
+.tile-groups-editor {
+  margin-top: 0.75rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.add-group-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.5rem 0;
+}
+
+.tile-group-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.5rem;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.tile-group-row:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.tile-group-row.active {
+  background: rgba(91, 141, 239, 0.2);
+}
+
+.tile-group-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile-group-size {
+  opacity: 0.6;
+  font-size: 0.78rem;
+}
+
+.hint {
+  margin: 0.5rem 0 0;
+  font-size: 0.78rem;
+  opacity: 0.7;
 }
 </style>

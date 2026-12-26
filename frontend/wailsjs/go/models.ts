@@ -730,6 +730,24 @@ export namespace mapjson {
 		    return a;
 		}
 	}
+	export class TileGroup {
+	    name: string;
+	    tile: number;
+	    width: number;
+	    height: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new TileGroup(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.tile = source["tile"];
+	        this.width = source["width"];
+	        this.height = source["height"];
+	    }
+	}
 	
 	export class WangTile {
 	    tileid: number;
@@ -818,6 +836,7 @@ export namespace mapjson {
 	    imagewidth?: number;
 	    imageheight?: number;
 	    wangsets?: WangSet[];
+	    tilegroups?: TileGroup[];
 	
 	    static createFrom(source: any = {}) {
 	        return new Tileset(source);
@@ -841,6 +860,7 @@ export namespace mapjson {
 	        this.imagewidth = source["imagewidth"];
 	        this.imageheight = source["imageheight"];
 	        this.wangsets = this.convertValues(source["wangsets"], WangSet);
+	        this.tilegroups = this.convertValues(source["tilegroups"], TileGroup);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

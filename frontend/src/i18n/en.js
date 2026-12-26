@@ -97,6 +97,7 @@ export const en = {
     contextCopy: 'Copy',
     contextPaste: 'Paste',
     contextDeselect: 'Deselect',
+    tileGroupLayerName: 'Tile Groups',
   },
   minimapOverlay: {
     title: 'Click to jump to that part of the map',
@@ -222,6 +223,13 @@ export const en = {
       if (sharedWith.length) msg += ` Also referenced by open map(s): ${sharedWith.join(', ')}.`
       return msg
     },
+    tileGroupsHeader: 'Groups',
+    defaultTileGroupName: (n) => `Group ${n}`,
+    tileGroupsHint: 'Drag over several cells above to group a multi-tile object (e.g. a house) so you can stamp it all at once.',
+    createTileGroup: 'Create group',
+    tileGroupNamePlaceholder: 'name (e.g. house)',
+    removeTileGroup: 'Remove this group',
+    tileGroupArmedHint: (name) => `"${name}" armed: a click with the Stamp tool places it all at once.`,
   },
   settingsDialog: {
     header: 'Settings',

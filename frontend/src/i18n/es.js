@@ -100,6 +100,7 @@ export const es = {
     contextCopy: 'Copiar',
     contextPaste: 'Pegar',
     contextDeselect: 'Deseleccionar',
+    tileGroupLayerName: 'Grupos de tiles',
   },
   minimapOverlay: {
     title: 'Haz clic para saltar a esa parte del mapa',
@@ -225,6 +226,13 @@ export const es = {
       if (sharedWith.length) msg += ` También lo usa(n) el/los mapa(s) abierto(s): ${sharedWith.join(', ')}.`
       return msg
     },
+    tileGroupsHeader: 'Grupos',
+    defaultTileGroupName: (n) => `Grupo ${n}`,
+    tileGroupsHint: 'Arrastra sobre varias celdas de arriba para agrupar un objeto de varios tiles (ej. una casa) y poder estamparlo de una sola vez.',
+    createTileGroup: 'Crear grupo',
+    tileGroupNamePlaceholder: 'nombre (ej. casa)',
+    removeTileGroup: 'Quitar este grupo',
+    tileGroupArmedHint: (name) => `"${name}" armado: un clic con la herramienta Sello lo estampa entero.`,
   },
   settingsDialog: {
     header: 'Configuración',

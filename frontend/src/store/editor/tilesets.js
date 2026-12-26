@@ -14,6 +14,7 @@ export function setActiveTilesetIndex(index) {
   if (index < 0 || index >= editor.tilesets.length) return
   editor.activeTilesetIndex = index
   editor.activeWangSetIndex = 0 // cada tileset tiene su propia lista de wangsets
+  editor.activeTileGroupIndex = null // idem: un grupo armado es por tileset
 }
 
 // tabOrder da el orden de VISUALIZACION de las pestañas de TilesetPalette.vue

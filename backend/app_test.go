@@ -793,3 +793,38 @@ func TestWangSetRoundTrip(t *testing.T) {
 		t.Errorf("WangTiles[1].WangId tras reabrir = %v, queria %v", sets[0].WangTiles[1].WangId, wantMiddle)
 	}
 }
+
+// TestTileGroupRoundTrip confirma que TileGroups (el rectangulo de celdas
+// contiguas que se puede estampar de una, ver tile-groups.js) sobrevive
+// guardar y reabrir el mapa igual que cualquier otro campo del tileset.
+func TestTileGroupRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	tilesetImage := writeTestTileset(t, dir, 4, 4, 32)
+
+	app := NewApp()
+	state, err := app.NewMap(NewMapParams{
+		TilesetImagePath: tilesetImage, TileWidth: 32, TileHeight: 32, MapWidth: 4, MapHeight: 4,
+	})
+	if err != nil {
+		t.Fatalf("NewMap: %v", err)
+	}
+
+	state.Tilesets[0].Tileset.TileGroups = []mapjson.TileGroup{
+		{Name: "Casa", Tile: 1, Width: 2, Height: 2},
+	}
+
+	mapPath := filepath.Join(dir, "mapa.json")
+	if _, err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
+		t.Fatalf("SaveMap: %v", err)
+	}
+
+	reopened, err := app.OpenMap(mapPath, ProjectLayout{})
+	if err != nil {
+		t.Fatalf("OpenMap: %v", err)
+	}
+	groups := reopened.Tilesets[0].Tileset.TileGroups
+	want := []mapjson.TileGroup{{Name: "Casa", Tile: 1, Width: 2, Height: 2}}
+	if len(groups) != 1 || groups[0] != want[0] {
+		t.Fatalf("TileGroups tras reabrir = %+v, queria %+v", groups, want)
+	}
+}

@@ -27,6 +27,7 @@ const DOC_FIELDS = [
   'mapData', 'tilesets', 'activeTilesetIndex', 'selectedGid', 'currentMapPath',
   'paintFlipH', 'paintFlipV', 'paintFlipD',
   'activeWangSetIndex', 'terrainEditMode', 'paintTerrainColorIndex',
+  'activeTileGroupIndex',
   'activeLayerIndex', 'selectedObjectIndex', 'selection', 'clipboard',
   'layerOffsetMode', 'history', 'zoom', 'paletteZoom', 'viewport', 'centerRequest',
   'dirty', 'tilesetTabOrder',
@@ -60,6 +61,11 @@ export function freshDocDefaults() {
     activeWangSetIndex: 0,
     terrainEditMode: false,
     paintTerrainColorIndex: 0,
+    // Grupos de tiles (tile-groups.js): que grupo del tileset activo esta
+    // "armado" para estampar con la herramienta 'stamp' (indice en
+    // tileset.tilegroups), o null si se esta pintando un tile suelto como
+    // siempre.
+    activeTileGroupIndex: null,
     activeLayerIndex: 0,
     selectedObjectIndex: null,
     // {cells: [index, ...]} en la capa de tiles activa, o null. No necesariamente

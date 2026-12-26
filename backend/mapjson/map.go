@@ -156,6 +156,23 @@ type Tileset struct {
 	ImageHeight int    `json:"imageheight,omitempty"`
 
 	WangSets []WangSet `json:"wangsets,omitempty"`
+
+	TileGroups []TileGroup `json:"tilegroups,omitempty"`
+}
+
+// TileGroup define un rectangulo de celdas contiguas de este tileset que se
+// puede estampar de una sola vez (ver stampGroupAt en tile-groups.js):
+// pensado para objetos visuales de varios tiles (ej. una casa) que siguen
+// viviendo en la hoja compartida del tileset, sin volverse una imagen
+// aparte. No es un campo estandar de Tiled (como WangSets, tampoco lo es
+// realmente un invento ajeno al formato: cualquier otro lector simplemente
+// lo ignora) -- Tile es el id local de la celda superior-izquierda del
+// grupo; Width/Height, su tamaño en tiles.
+type TileGroup struct {
+	Name   string `json:"name"`
+	Tile   int    `json:"tile"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
 }
 
 // WangColor es un color/terreno definido dentro de un WangSet (ej. "pasto",
