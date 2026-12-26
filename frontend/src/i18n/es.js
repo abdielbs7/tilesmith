@@ -226,7 +226,7 @@ export const es = {
       if (sharedWith.length) msg += ` También lo usa(n) el/los mapa(s) abierto(s): ${sharedWith.join(', ')}.`
       return msg
     },
-    tileGroupsHeader: 'Grupos',
+    tileGroupsHeader: 'Grupos de tiles',
     defaultTileGroupName: (n) => `Grupo ${n}`,
     tileGroupsHint: 'Arrastra sobre varias celdas de arriba para agrupar un objeto de varios tiles (ej. una casa) y poder estamparlo de una sola vez.',
     createTileGroup: 'Crear grupo',

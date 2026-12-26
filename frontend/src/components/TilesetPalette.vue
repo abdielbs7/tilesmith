@@ -556,8 +556,9 @@ watch(
 
         <div v-if="!isCollection" ref="groupsSectionRef" class="tile-groups-editor">
           <div class="section-header" @click="groupsCollapsed = !groupsCollapsed">
-            <i class="pi" :class="groupsCollapsed ? 'pi-chevron-right' : 'pi-chevron-down'"></i>
+            <i class="pi pi-th-large"></i>
             <span>{{ strings.tilesetPalette.tileGroupsHeader }}</span>
+            <i class="pi" :class="groupsCollapsed ? 'pi-chevron-right' : 'pi-chevron-down'" style="margin-left: auto"></i>
           </div>
           <template v-if="!groupsCollapsed">
           <div v-if="tileRectSelection && tileRectCellCount > 1" class="add-group-row">
@@ -948,10 +949,27 @@ watch(
   margin-top: 0.4rem;
 }
 
+/* A proposito con mas peso visual que .terrain-editor/.anim-editor (borde de
+   acento + fondo propio, en vez del header liviano que comparten esas dos):
+   viven dentro del mismo panel "Tileset" pero, a diferencia de Terrain Sets
+   o Animacion, esto es lo primero que hay que notar de un tileset nuevo --
+   y antes de este cambio quedaba mezclado mas abajo, facil de pasar por
+   alto (ver tambien groupsSectionRef/scrollIntoView en el script). */
 .tile-groups-editor {
   margin-top: 0.75rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 0.5rem 0.6rem;
+  border: 1px solid rgba(91, 141, 239, 0.35);
+  border-left: 3px solid #5B8DEF;
+  border-radius: 6px;
+  background: rgba(91, 141, 239, 0.08);
+}
+
+.tile-groups-editor .section-header {
+  font-weight: 600;
+}
+
+.tile-groups-editor .pi-th-large {
+  color: #5B8DEF;
 }
 
 .add-group-row {
