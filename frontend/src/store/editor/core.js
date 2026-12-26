@@ -27,7 +27,7 @@ const DOC_FIELDS = [
   'mapData', 'tilesets', 'activeTilesetIndex', 'selectedGid', 'currentMapPath',
   'paintFlipH', 'paintFlipV', 'paintFlipD',
   'activeWangSetIndex', 'terrainEditMode', 'paintTerrainColorIndex',
-  'activeTileGroupIndex',
+  'activeTileGroupIndex', 'lastObjectLayerId',
   'activeLayerIndex', 'selectedObjectIndex', 'selection', 'clipboard',
   'layerOffsetMode', 'history', 'zoom', 'paletteZoom', 'viewport', 'centerRequest',
   'dirty', 'tilesetTabOrder',
@@ -66,6 +66,15 @@ export function freshDocDefaults() {
     // tileset.tilegroups), o null si se esta pintando un tile suelto como
     // siempre.
     activeTileGroupIndex: null,
+    // Id (estable, no indice) de la ultima capa de OBJETOS que el usuario
+    // selecciono a mano en LayersPanel.vue -- ver findOrCreateTileGroupLayer()
+    // en tile-groups.js: ahi es donde se usa, para que estampar un grupo
+    // mande su marcador a esa capa en vez de siempre a una sola fija, y asi
+    // el usuario pueda organizar los marcadores en varias capas propias
+    // (ej. "Casas" aparte de "Decoracion") con solo clickear la capa destino
+    // antes de volver a la capa de tiles para estampar. null = todavia nunca
+    // se eligio ninguna, cae al nombre fijo de siempre.
+    lastObjectLayerId: null,
     activeLayerIndex: 0,
     selectedObjectIndex: null,
     // {cells: [index, ...]} en la capa de tiles activa, o null. No necesariamente
@@ -115,6 +124,12 @@ export function freshDocDefaults() {
 export const editor = reactive({
   tool: 'stamp', // 'stamp' | 'eraser' | 'bucket' | 'rectfill' | 'select' | 'magicwand' | 'selectsame', para capas de tiles
   objectTool: 'select', // 'select' | 'rect' | 'point' | 'ellipse' | 'text' | 'tileobject', para capas de objetos
+  // Imanta al arrastrar un objeto suelto a la esquina de tile mas cercana --
+  // preferencia de la sesion (como tool/objectTool), no de un documento en
+  // particular. Los marcadores de grupos de tiles (ver tile-groups.js) SIEMPRE
+  // se imantan sin importar esto: su posicion tiene que quedar alineada a la
+  // grilla si o si para poder mover las celdas que representan.
+  snapToGrid: true,
   // Colapso de los 3 paneles principales de la barra lateral -- preferencia
   // de la sesion (como tool/objectTool), no de un documento en particular.
   panelsCollapsed: {palette: false, layers: false, properties: false},
@@ -148,6 +163,10 @@ export function markDirty() {
 
 export function togglePanelCollapsed(name) {
   editor.panelsCollapsed[name] = !editor.panelsCollapsed[name]
+}
+
+export function toggleSnapToGrid() {
+  editor.snapToGrid = !editor.snapToGrid
 }
 
 export function activeLayer() {

@@ -44,6 +44,7 @@ export const es = {
     undo: 'Deshacer (Ctrl+Z)',
     redo: 'Rehacer (Ctrl+Y o Ctrl+Shift+Z)',
     layerOffset: 'Desplazar la capa activa (arrastrar sobre el mapa)',
+    snapToGrid: 'Imantar objetos a la grilla al arrastrarlos (los marcadores de grupos de tiles siempre se imantan)',
     panelTileset: 'Tileset',
     panelLayers: 'Capas',
     panelProperties: 'Propiedades',

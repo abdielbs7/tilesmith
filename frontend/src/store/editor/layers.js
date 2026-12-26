@@ -43,6 +43,10 @@ export function addObjectLayer() {
     map.layers.push(layer)
     editor.activeLayerIndex = map.layers.length - 1
     editor.selectedObjectIndex = null
+    // Igual que setActiveLayer(): una capa de objetos recien creada pasa a
+    // ser el destino de los proximos marcadores de grupos de tiles -- es el
+    // caso comun (crearla justo para juntar ahi un conjunto en particular).
+    editor.lastObjectLayerId = layer.id
   })
 }
 
@@ -98,6 +102,12 @@ export function setActiveLayer(index) {
   editor.activeLayerIndex = index
   editor.selectedObjectIndex = null
   editor.selection = null
+  // Recordar la capa de objetos elegida a mano (por su id, no por indice: asi
+  // no se desalinea si despues se reordenan/mueven capas) -- es lo que deja
+  // elegir a que capa van los marcadores del proximo grupo de tiles que se
+  // estampe, ver findOrCreateTileGroupLayer() en tile-groups.js.
+  const layer = editor.mapData.layers[index]
+  if (layer?.type === 'objectgroup') editor.lastObjectLayerId = layer.id
 }
 
 // --- Desplazar una capa (offset x/y) ---------------------------------------

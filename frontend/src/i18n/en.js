@@ -41,6 +41,7 @@ export const en = {
     undo: 'Undo (Ctrl+Z)',
     redo: 'Redo (Ctrl+Y or Ctrl+Shift+Z)',
     layerOffset: 'Offset the active layer (drag on the map)',
+    snapToGrid: 'Snap objects to the grid while dragging (tile-group markers always snap)',
     panelTileset: 'Tileset',
     panelLayers: 'Layers',
     panelProperties: 'Properties',
