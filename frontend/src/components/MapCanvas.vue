@@ -38,6 +38,8 @@ import {
   FLIP_D,
   resolveTerrainGid,
   stampGroupAt,
+  syncTileGroupTilesAfterMove,
+  TILE_GROUP_OBJECT_TYPE,
 } from '../store/editor'
 import {strings} from '../strings'
 import MinimapOverlay from './MinimapOverlay.vue'
@@ -96,6 +98,11 @@ let painting = false
 let drawingObject = null // {tool, startX, startY, curX, curY} mientras se arrastra un rect/elipse
 let draggingObjectIndex = null
 let dragOffset = {x: 0, y: 0}
+// {col, row} en tiles de donde estaba el marcador de un grupo de tiles ANTES
+// de empezar a arrastrarlo, o null si no se esta arrastrando uno (objeto
+// comun, o ningun arrastre) -- al soltar, syncTileGroupTilesAfterMove lo usa
+// para saber de donde mover las celdas reales hasta la posicion nueva.
+let dragStartTile = null
 let panning = false
 let panStart = {x: 0, y: 0, scrollLeft: 0, scrollTop: 0}
 let draggingCellRect = null // {tool: 'select'|'rectfill', startCol, startRow, curCol, curRow}
@@ -553,7 +560,12 @@ function onMouseDown(ev) {
       if (hit !== null) {
         draggingObjectIndex = hit
         beginSnapshotEdit()
-        dragOffset = {x: x - layer.objects[hit].x, y: y - layer.objects[hit].y}
+        const hitObj = layer.objects[hit]
+        dragOffset = {x: x - hitObj.x, y: y - hitObj.y}
+        const map = editor.mapData
+        dragStartTile = hitObj.type === TILE_GROUP_OBJECT_TYPE
+            ? {col: Math.round(hitObj.x / map.tilewidth), row: Math.round(hitObj.y / map.tileheight)}
+            : null
       }
     } else if (editor.objectTool === 'point') {
       addObject({x, y, point: true})
@@ -667,7 +679,18 @@ function onMouseMove(ev) {
   }
   if (draggingObjectIndex !== null) {
     const {x, y} = pixelCoordsAt(ev)
-    moveSelectedObjectTo(x - dragOffset.x, y - dragOffset.y)
+    let nx = x - dragOffset.x
+    let ny = y - dragOffset.y
+    // Imanta a la esquina de tile mas cercana: siempre para un marcador de
+    // grupo de tiles (dragStartTile != null, su posicion tiene que quedar
+    // alineada a la grilla para poder mover sus celdas al soltar), si no solo
+    // cuando editor.snapToGrid esta prendido.
+    if (dragStartTile || editor.snapToGrid) {
+      const map = editor.mapData
+      nx = Math.round(nx / map.tilewidth) * map.tilewidth
+      ny = Math.round(ny / map.tileheight) * map.tileheight
+    }
+    moveSelectedObjectTo(nx, ny)
     draw()
   }
 }
@@ -730,8 +753,17 @@ function onMouseUp() {
     draw()
   }
 
-  if (draggingObjectIndex !== null) endSnapshotEdit()
+  if (draggingObjectIndex !== null) {
+    if (dragStartTile) {
+      const layer = activeLayer()
+      const obj = layer?.objects?.[draggingObjectIndex]
+      if (obj) syncTileGroupTilesAfterMove(obj, dragStartTile.col, dragStartTile.row)
+      draw()
+    }
+    endSnapshotEdit()
+  }
   draggingObjectIndex = null
+  dragStartTile = null
 }
 
 // --- Vista: scroll compartido con el minimapa ------------------------------

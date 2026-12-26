@@ -46,3 +46,28 @@ export function moveSelectedObjectTo(x, y) {
   obj.x = x
   obj.y = y
 }
+
+// moveObjectToLayer reubica un objeto arrastrandolo en el arbol de
+// LayersPanel.vue: a otra capa de objetos (al final, si no se da
+// toObjectIndex), o a otra posicion dentro de la lista de su misma capa
+// (reordenar). toObjectIndex es el indice DESTINO ya pensado en terminos del
+// array actual (antes de sacar el objeto de su lugar viejo); si origen y
+// destino son la misma capa y el objeto se mueve hacia adelante, hay que
+// correrlo un lugar para atras una vez que se cierra el hueco que deja al
+// sacarlo.
+export function moveObjectToLayer(fromLayerIndex, fromObjectIndex, toLayerIndex, toObjectIndex = null) {
+  const map = editor.mapData
+  const fromLayer = map.layers[fromLayerIndex]
+  const toLayer = map.layers[toLayerIndex]
+  if (!fromLayer?.objects?.[fromObjectIndex] || toLayer?.type !== 'objectgroup') return
+
+  withUndoSnapshot(() => {
+    const [obj] = fromLayer.objects.splice(fromObjectIndex, 1)
+    if (!toLayer.objects) toLayer.objects = []
+    let insertAt = toObjectIndex === null ? toLayer.objects.length : toObjectIndex
+    if (fromLayer === toLayer && fromObjectIndex < insertAt) insertAt -= 1
+    toLayer.objects.splice(insertAt, 0, obj)
+    editor.activeLayerIndex = toLayerIndex
+    editor.selectedObjectIndex = insertAt
+  })
+}

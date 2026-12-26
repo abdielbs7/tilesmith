@@ -481,6 +481,7 @@ export namespace mapjson {
 	    ellipse?: boolean;
 	    gid?: number;
 	    text?: ObjectText;
+	    sourceLayerId?: number;
 	    properties?: Property[];
 	
 	    static createFrom(source: any = {}) {
@@ -502,6 +503,7 @@ export namespace mapjson {
 	        this.ellipse = source["ellipse"];
 	        this.gid = source["gid"];
 	        this.text = this.convertValues(source["text"], ObjectText);
+	        this.sourceLayerId = source["sourceLayerId"];
 	        this.properties = this.convertValues(source["properties"], Property);
 	    }
 	

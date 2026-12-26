@@ -47,6 +47,7 @@ import {
   clearSelection,
   pasteClipboardAtSelection,
   toggleLayerOffsetMode,
+  toggleSnapToGrid,
   toggleFlipH,
   toggleFlipV,
   rotatePaintCW,
@@ -374,6 +375,8 @@ onUnmounted(() => {
         <Button text size="small" class="undo-redo-btn" :disabled="!canRedo()" :title="strings.app.redo" @click="redo">↷</Button>
         <Button icon="pi pi-directions" :text="!editor.layerOffsetMode" :disabled="!editor.mapData"
                 :title="strings.app.layerOffset" @click="toggleLayerOffsetMode"/>
+        <Button icon="pi pi-table" :text="!editor.snapToGrid" :disabled="!editor.mapData"
+                :title="strings.app.snapToGrid" @click="toggleSnapToGrid"/>
         <span class="zoom-group">
           <Button icon="pi pi-search-minus" text :disabled="!editor.mapData" :title="strings.app.zoomOut" @click="zoomOut"/>
           <Button text size="small" :disabled="!editor.mapData" :title="strings.app.zoomReset" @click="resetZoom">

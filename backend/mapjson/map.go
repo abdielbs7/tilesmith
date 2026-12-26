@@ -57,6 +57,13 @@ type Object struct {
 	// dibujada con el string y estilo dados, en vez de una forma o un tile.
 	Text *ObjectText `json:"text,omitempty"`
 
+	// SourceLayerId, solo relevante cuando Type == "tileGroup" (ver
+	// tile-groups.js en el frontend): el id de la capa de TILES que tiene las
+	// celdas que este marcador representa, para poder moverlas junto con el
+	// marcador si el usuario lo arrastra. 0 = no aplica (cualquier otro
+	// objeto, puesto a mano por el usuario).
+	SourceLayerId int `json:"sourceLayerId,omitempty"`
+
 	Properties []Property `json:"properties,omitempty"`
 }
 

@@ -50,14 +50,22 @@ export function disarmTileGroup() {
 }
 
 // Nombre fijo de la capa de objetos auto-creada para los marcadores de grupo
-// (ver findOrCreateTileGroupLayer): una vez creada es una capa de objetos
-// normal, el usuario la puede mover/ocultar/renombrar/borrar como cualquier
-// otra en LayersPanel.vue -- lo unico "especial" es que stampGroupAt la busca
-// por este nombre antes de crear una nueva.
+// (ver findOrCreateTileGroupLayer) cuando el usuario todavia no eligio una
+// capa de objetos propia a mano.
 const TILE_GROUP_LAYER_NAME = () => strings.mapCanvas.tileGroupLayerName
 
+// A que capa de objetos va el marcador del proximo grupo que se estampe: la
+// ultima que el usuario selecciono a mano (editor.lastObjectLayerId, ver
+// setActiveLayer()/addObjectLayer() en layers.js) si todavia existe, o si no
+// la de nombre fijo de siempre (buscandola o creandola). Esto es lo que deja
+// organizar los marcadores en varias capas propias (ej. "Casas" aparte de
+// "Decoracion"): basta con clickear la capa de objetos destino en
+// LayersPanel.vue antes de volver a la capa de tiles para estampar.
 function findOrCreateTileGroupLayer() {
   const map = editor.mapData
+  const remembered = map.layers.find((l) => l.id === editor.lastObjectLayerId && l.type === 'objectgroup')
+  if (remembered) return remembered
+
   const name = TILE_GROUP_LAYER_NAME()
   let layer = map.layers.find((l) => l.type === 'objectgroup' && l.name === name)
   if (layer) return layer
@@ -70,8 +78,10 @@ function findOrCreateTileGroupLayer() {
 
 // Tipo fijo (Object.Type en el json) del marcador de un grupo estampado, para
 // que el juego pueda filtrar estos objetos de cualquier otro que el usuario
-// haya puesto a mano en sus propias capas de objetos.
-const TILE_GROUP_OBJECT_TYPE = 'tileGroup'
+// haya puesto a mano en sus propias capas de objetos, y para que MapCanvas.vue
+// sepa cuando arrastrar el marcador tiene que mover tambien las celdas que
+// representa (ver syncTileGroupTilesAfterMove mas abajo).
+export const TILE_GROUP_OBJECT_TYPE = 'tileGroup'
 
 // stampGroupAt pinta el grupo armado (editor.activeTileGroupIndex) con su
 // esquina superior-izquierda en (col, row) de la capa de tiles ACTIVA, y deja
@@ -117,6 +127,60 @@ export function stampGroupAt(col, row) {
       height: group.height * map.tileheight,
       rotation: 0,
       visible: true,
+      // Que capa de TILES tiene las celdas que este marcador representa (id
+      // estable, no indice): lo usa syncTileGroupTilesAfterMove para saber de
+      // donde mover las celdas cuando se arrastra el marcador.
+      sourceLayerId: layer.id,
     })
   })
+}
+
+// syncTileGroupTilesAfterMove mueve las celdas reales de un grupo estampado
+// despues de arrastrar su marcador en el mapa: lee los gids que esten AHORA
+// en el rectangulo viejo (fromCol/fromRow, el mismo tamaño en tiles que el
+// marcador), los borra de ahi, y los vuelve a escribir en el rectangulo nuevo
+// (la posicion ya imantada a la grilla que quedo en obj.x/obj.y -- MapCanvas.vue
+// siempre imanta el arrastre de un marcador de grupo, sea cual sea
+// editor.snapToGrid). Se leen los gids REALES de la capa en vez de
+// re-derivarlos de tileset.tilegroups a proposito: asi tambien se respetan
+// ediciones manuales que el usuario haya hecho sobre esas celdas despues de
+// estampar, y sigue funcionando aunque el grupo original se haya borrado o
+// renombrado despues.
+export function syncTileGroupTilesAfterMove(obj, fromCol, fromRow) {
+  const map = editor.mapData
+  const layer = map.layers.find((l) => l.id === obj.sourceLayerId && l.type === 'tilelayer')
+  if (!layer) return
+
+  const toCol = Math.round(obj.x / map.tilewidth)
+  const toRow = Math.round(obj.y / map.tileheight)
+  if (toCol === fromCol && toRow === fromRow) return
+
+  const w = Math.round(obj.width / map.tilewidth)
+  const h = Math.round(obj.height / map.tileheight)
+
+  // Leer y borrar el rectangulo viejo ANTES de escribir nada del nuevo: si
+  // ambos rectangulos se superponen (arrastre corto), cada celda se lee y se
+  // limpia en el mismo paso, asi que ninguna escritura posterior pisa un
+  // valor que todavia hacia falta leer.
+  const cells = new Array(w * h).fill(0)
+  for (let r = 0; r < h; r++) {
+    for (let c = 0; c < w; c++) {
+      const col = fromCol + c
+      const row = fromRow + r
+      if (col < 0 || row < 0 || col >= layer.width || row >= layer.height) continue
+      const idx = row * layer.width + col
+      cells[r * w + c] = layer.data[idx]
+      layer.data[idx] = 0
+    }
+  }
+  for (let r = 0; r < h; r++) {
+    for (let c = 0; c < w; c++) {
+      const gid = cells[r * w + c]
+      if (!gid) continue
+      const col = toCol + c
+      const row = toRow + r
+      if (col < 0 || row < 0 || col >= layer.width || row >= layer.height) continue
+      layer.data[row * layer.width + col] = gid
+    }
+  }
 }

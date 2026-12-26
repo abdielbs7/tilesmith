@@ -106,22 +106,24 @@ function onTypeChange(prop) {
         <Button icon="pi pi-plus" text size="small" :title="strings.common.addProperty" @click="addProperty"/>
       </div>
 
-      <div v-for="(prop, index) in (owner.properties || [])" :key="index" class="prop-row">
-        <InputText v-model="prop.name" size="small" :placeholder="strings.common.namePlaceholder" class="prop-name"/>
-        <Select v-model="prop.type" :options="typeOptions" size="small" class="prop-type" @change="onTypeChange(prop)"/>
-        <InputText v-if="prop.type === 'string'" v-model="prop.value" size="small" class="prop-value"/>
-        <InputNumber v-else-if="prop.type === 'int'" v-model="prop.value" size="small" class="prop-value" :use-grouping="false" fluid/>
-        <InputNumber v-else-if="prop.type === 'float'" v-model="prop.value" size="small" class="prop-value"
-                     :min-fraction-digits="0" :max-fraction-digits="4" :use-grouping="false" fluid/>
-        <Checkbox v-else-if="prop.type === 'bool'" v-model="prop.value" binary class="prop-value"/>
-        <input v-else-if="prop.type === 'color'" v-model="prop.value" type="color" class="color-input prop-value"/>
-        <div v-else-if="prop.type === 'file'" class="prop-value file-value">
-          <InputText v-model="prop.value" size="small" :placeholder="strings.propertiesPanel.filePathPlaceholder"/>
-          <Button icon="pi pi-folder-open" text size="small" :title="strings.propertiesPanel.browseFile" @click="pickPropertyFileValue(prop)"/>
+      <div class="props-list">
+        <div v-for="(prop, index) in (owner.properties || [])" :key="index" class="prop-row">
+          <InputText v-model="prop.name" size="small" :placeholder="strings.common.namePlaceholder" class="prop-name"/>
+          <Select v-model="prop.type" :options="typeOptions" size="small" class="prop-type" @change="onTypeChange(prop)"/>
+          <InputText v-if="prop.type === 'string'" v-model="prop.value" size="small" class="prop-value"/>
+          <InputNumber v-else-if="prop.type === 'int'" v-model="prop.value" size="small" class="prop-value" :use-grouping="false" fluid/>
+          <InputNumber v-else-if="prop.type === 'float'" v-model="prop.value" size="small" class="prop-value"
+                       :min-fraction-digits="0" :max-fraction-digits="4" :use-grouping="false" fluid/>
+          <Checkbox v-else-if="prop.type === 'bool'" v-model="prop.value" binary class="prop-value"/>
+          <input v-else-if="prop.type === 'color'" v-model="prop.value" type="color" class="color-input prop-value"/>
+          <div v-else-if="prop.type === 'file'" class="prop-value file-value">
+            <InputText v-model="prop.value" size="small" :placeholder="strings.propertiesPanel.filePathPlaceholder"/>
+            <Button icon="pi pi-folder-open" text size="small" :title="strings.propertiesPanel.browseFile" @click="pickPropertyFileValue(prop)"/>
+          </div>
+          <Button icon="pi pi-trash" text size="small" @click="removeProperty(index)"/>
         </div>
-        <Button icon="pi pi-trash" text size="small" @click="removeProperty(index)"/>
+        <p v-if="!(owner.properties || []).length" class="empty small">{{ strings.common.noProperties }}</p>
       </div>
-      <p v-if="!(owner.properties || []).length" class="empty small">{{ strings.common.noProperties }}</p>
     </template>
     </template>
   </div>
@@ -130,12 +132,25 @@ function onTypeChange(prop) {
 <style scoped>
 .properties-panel {
   height: 100%;
-  overflow: auto;
+  overflow: hidden;
   padding: 0.5rem;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
   box-sizing: border-box;
+}
+
+/* Lista de propiedades: la unica parte que puede volverse larga (nombre,
+   tipo, opacidad y el boton de "Agregar" arriba se quedan siempre visibles;
+   solo las filas de abajo scrollean), mismo criterio que el scrollHeight=flex
+   de LayersPanel.vue para el arbol de capas. */
+.props-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
 }
 
 /* Encabezado clickeable para colapsar el panel entero y liberarle espacio a
