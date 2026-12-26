@@ -1,5 +1,5 @@
 <script setup>
-import {computed, onMounted, onUnmounted, ref, watch} from 'vue'
+import {computed, nextTick, onMounted, onUnmounted, ref, watch} from 'vue'
 import Button from 'primevue/button'
 import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
@@ -56,6 +56,7 @@ const renamingIndex = ref(null)
 const terrainCollapsed = ref(false)
 const animCollapsed = ref(false)
 const groupsCollapsed = ref(false)
+const groupsSectionRef = ref(null)
 
 const bundle = computed(() => activeTileset())
 const tileset = computed(() => bundle.value?.tileset ?? null)
@@ -187,6 +188,14 @@ function onGridMouseUp() {
     selectTile(sel.row0 * columns.value + sel.col0)
     tileRectSelection.value = null
     disarmTileGroup()
+  } else if (sel) {
+    // Arrastre real (mas de una celda): el formulario "Crear grupo" queda en
+    // la seccion "Grupos" mas abajo, que puede estar fuera de la vista (este
+    // panel scrollea aparte del resto de la barra lateral) o colapsada --
+    // sin este empujoncito, no hay forma de notar que algo paso tras soltar
+    // el mouse.
+    groupsCollapsed.value = false
+    nextTick(() => groupsSectionRef.value?.scrollIntoView({block: 'nearest', behavior: 'smooth'}))
   }
   draw()
 }
@@ -545,7 +554,7 @@ watch(
           </div>
         </div>
 
-        <div v-if="!isCollection" class="tile-groups-editor">
+        <div v-if="!isCollection" ref="groupsSectionRef" class="tile-groups-editor">
           <div class="section-header" @click="groupsCollapsed = !groupsCollapsed">
             <i class="pi" :class="groupsCollapsed ? 'pi-chevron-right' : 'pi-chevron-down'"></i>
             <span>{{ strings.tilesetPalette.tileGroupsHeader }}</span>
