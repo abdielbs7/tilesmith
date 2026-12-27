@@ -1,5 +1,5 @@
 <script setup>
-import {computed} from 'vue'
+import {computed, ref} from 'vue'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
 import Select from 'primevue/select'
@@ -16,8 +16,15 @@ import {
   beginSnapshotEdit,
   endSnapshotEdit,
   togglePanelCollapsed,
+  COLLISION_OBJECT_TYPE,
+  objectCollisionShapes,
+  ensureObjectCollisionProperty,
+  TILE_GROUP_OBJECT_TYPE,
+  resolveTileGroupForInstance,
 } from '../store/editor'
 import {strings} from '../strings'
+import ObjectCollisionDialog from './ObjectCollisionDialog.vue'
+import TileGroupCollisionDialog from './TileGroupCollisionDialog.vue'
 
 // Deshacer de las ediciones de valor (nombre, tipo/clase, propiedades, texto,
 // opacidad): un solo par de manejadores delegados en el contenedor en vez de
@@ -39,6 +46,30 @@ const typeOptions = ['string', 'int', 'float', 'bool', 'color', 'file']
 
 const owner = computed(() => propertiesOwner())
 const isObject = computed(() => activeLayer()?.type === 'objectgroup' && editor.selectedObjectIndex !== null)
+// Las formas de la capa "Colisiones (mapa)" (collision-objects.js) son
+// auto-generadas: no tiene sentido que carguen nombre/clase/propiedades
+// propias, asi que el panel les muestra solo un aviso fijo en vez de los
+// campos normales de un objeto (ver objectFieldsSimplified mas abajo).
+const isMapCollisionShape = computed(() => owner.value?.type === COLLISION_OBJECT_TYPE)
+
+const objectCollisionDialogVisible = ref(false)
+const objectCollisionCount = computed(() => objectCollisionShapes(owner.value).length)
+
+function openObjectCollisionDialog() {
+  ensureObjectCollisionProperty(owner.value)
+  objectCollisionDialogVisible.value = true
+}
+
+// Un objeto estampado de un grupo de tiles NO lleva su propia colision (a
+// diferencia de un objeto suelto o con gid, ver object-collision.js): la
+// colision vive en la PLANTILLA del grupo (tileset.tilegroups[i].collision,
+// referencia viva, ver tile-groups.js) para que todas sus copias la
+// compartan -- aca solo se resuelve cual es esa plantilla, para mostrar un
+// aviso y un atajo que abra su dialogo sin tener que ir a buscarla a mano en
+// la paleta del tileset.
+const isTileGroupInstance = computed(() => owner.value?.type === TILE_GROUP_OBJECT_TYPE)
+const resolvedTileGroup = computed(() => (isTileGroupInstance.value ? resolveTileGroupForInstance(owner.value) : null))
+const tileGroupCollisionDialogVisible = ref(false)
 
 const headerIcon = computed(() => {
   if (!isObject.value) return 'pi pi-th-large'
@@ -82,6 +113,18 @@ function onTypeChange(prop) {
         <span>{{ headerLabel }}</span>
       </div>
 
+      <p v-if="isTileGroupInstance" class="map-collision-notice">
+        <i class="pi pi-shield"></i>
+        <span>{{ resolvedTileGroup ? strings.propertiesPanel.tileGroupCollisionNotice(resolvedTileGroup.group.name) : strings.propertiesPanel.tileGroupCollisionUnresolved }}</span>
+        <Button v-if="resolvedTileGroup" :label="strings.propertiesPanel.editTileGroupCollisionFromInstance"
+                icon="pi pi-shield" text size="small" @click="tileGroupCollisionDialogVisible = true"/>
+      </p>
+
+      <p v-if="isMapCollisionShape" class="map-collision-notice">
+        <i class="pi pi-shield"></i>
+        {{ strings.propertiesPanel.collisionShapeNotice }}
+      </p>
+      <template v-else>
       <div v-if="isObject" class="object-fields">
         <label>{{ strings.propertiesPanel.name }}</label>
         <InputText v-model="owner.name" size="small" :placeholder="strings.propertiesPanel.nameUnset"/>
@@ -103,11 +146,19 @@ function onTypeChange(prop) {
 
       <div class="props-toolbar">
         <span>{{ strings.propertiesPanel.properties }}</span>
+        <Button v-if="isObject && !isTileGroupInstance" icon="pi pi-shield" text size="small"
+                :title="strings.propertiesPanel.addCollision" @click="openObjectCollisionDialog"/>
         <Button icon="pi pi-plus" text size="small" :title="strings.common.addProperty" @click="addProperty"/>
       </div>
 
       <div class="props-list">
         <div v-for="(prop, index) in (owner.properties || [])" :key="index" class="prop-row">
+          <template v-if="isObject && prop.name === 'collision'">
+            <span class="prop-name locked">{{ prop.name }}</span>
+            <Button class="prop-value" :label="strings.propertiesPanel.editCollision(objectCollisionCount)"
+                    icon="pi pi-shield" text size="small" @click="openObjectCollisionDialog"/>
+          </template>
+          <template v-else>
           <InputText v-model="prop.name" size="small" :placeholder="strings.common.namePlaceholder" class="prop-name"/>
           <Select v-model="prop.type" :options="typeOptions" size="small" class="prop-type" @change="onTypeChange(prop)"/>
           <InputText v-if="prop.type === 'string'" v-model="prop.value" size="small" class="prop-value"/>
@@ -120,12 +171,17 @@ function onTypeChange(prop) {
             <InputText v-model="prop.value" size="small" :placeholder="strings.propertiesPanel.filePathPlaceholder"/>
             <Button icon="pi pi-folder-open" text size="small" :title="strings.propertiesPanel.browseFile" @click="pickPropertyFileValue(prop)"/>
           </div>
+          </template>
           <Button icon="pi pi-trash" text size="small" @click="removeProperty(index)"/>
         </div>
         <p v-if="!(owner.properties || []).length" class="empty small">{{ strings.common.noProperties }}</p>
       </div>
+      </template>
     </template>
     </template>
+    <ObjectCollisionDialog v-model:visible="objectCollisionDialogVisible"/>
+    <TileGroupCollisionDialog v-model:visible="tileGroupCollisionDialogVisible"
+        :tileset-index="resolvedTileGroup?.tilesetIndex" :group="resolvedTileGroup?.group"/>
   </div>
 </template>
 
@@ -258,5 +314,21 @@ function onTypeChange(prop) {
 .empty.small {
   padding: 0.5rem;
   font-size: 0.85rem;
+}
+
+.map-collision-notice {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  opacity: 0.7;
+  font-size: 0.85rem;
+  padding: 0.5rem 0;
+}
+
+.prop-name.locked {
+  width: 35%;
+  opacity: 0.7;
+  font-size: 0.85rem;
+  padding-left: 0.5rem;
 }
 </style>

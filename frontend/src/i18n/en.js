@@ -101,6 +101,7 @@ export const en = {
     contextPaste: 'Paste',
     contextDeselect: 'Deselect',
     tileGroupLayerName: 'Tile Groups',
+    collisionLayerName: 'Collisions (map)',
   },
   minimapOverlay: {
     title: 'Click to jump to that part of the map',
@@ -171,6 +172,22 @@ export const en = {
     properties: 'Properties',
     filePathPlaceholder: 'path/to/file',
     browseFile: 'Browse…',
+    addCollision: 'Add collision to this object',
+    editCollision: (n) => `Collision (${n})`,
+    collisionShapeNotice: 'Map collision shape, no other properties.',
+    tileGroupCollisionNotice: (name) => `This object's collision comes from its tile group ("${name}"): shared with every copy of it.`,
+    tileGroupCollisionUnresolved: "This object comes from a tile group that can't be found anymore (deleted, or its tileset is no longer in the map).",
+    editTileGroupCollisionFromInstance: "Edit the group's collision",
+  },
+  tileGroupCollisionDialog: {
+    header: 'Tile group collision',
+    hint: (name) => `Define the collision shape for the "${name}" group — it applies to every copy you've already stamped on the map and to every one you stamp from now on (it's not a fixed copy: editing it again updates every copy together). It isn't drawn on the map: it's just data for whatever game reads this map to use.`,
+    noShapes: "There aren't any collision shapes for this group yet.",
+  },
+  objectCollisionDialog: {
+    header: 'Object collision',
+    hint: (name) => `Define this object's collision shape${name ? ` ("${name}")` : ''} — it's saved on the object itself, so it follows it wherever it moves or gets duplicated. It isn't drawn on the map: it's just data for whatever game reads this map to use.`,
+    noShapes: "There aren't any collision shapes for this object yet.",
   },
   tileCollisionDialog: {
     header: 'Tile collision',
@@ -235,6 +252,7 @@ export const en = {
     createTileGroup: 'Create group',
     tileGroupNamePlaceholder: 'name (e.g. house)',
     removeTileGroup: 'Remove this group',
+    editTileGroupCollision: 'This group’s collision (applies to every copy already stamped)',
     tileGroupArmedHint: (name) => `"${name}" armed: a click with the Stamp tool places it all at once.`,
   },
   settingsDialog: {

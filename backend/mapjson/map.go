@@ -64,6 +64,16 @@ type Object struct {
 	// objeto, puesto a mano por el usuario).
 	SourceLayerId int `json:"sourceLayerId,omitempty"`
 
+	// TileGroupId + TilesetSource, tambien solo para Type == "tileGroup":
+	// referencia viva a LA PLANTILLA (tileset.tilegroups[], ver TileGroup mas
+	// abajo) que le dio origen a este marcador, para poder resolver su
+	// colision en el momento (resolveTileGroupForInstance del lado del
+	// frontend) en vez de llevarse una copia fija al estamparse -- asi
+	// editar la colision de la plantilla despues actualiza de una todas sus
+	// copias ya puestas en el mapa.
+	TileGroupId   int    `json:"tileGroupId,omitempty"`
+	TilesetSource string `json:"tilesetSource,omitempty"`
+
 	Properties []Property `json:"properties,omitempty"`
 }
 
@@ -165,6 +175,13 @@ type Tileset struct {
 	WangSets []WangSet `json:"wangsets,omitempty"`
 
 	TileGroups []TileGroup `json:"tilegroups,omitempty"`
+
+	// NextTileGroupId es el contador del que sale el ID de cada TileGroup
+	// nuevo (ver su comentario) -- mismo patron que Map.NextObjectId/
+	// NextLayerId: nunca se reusa ni se corre al borrar un grupo, para que un
+	// Object.TileGroupId ya guardado en el mapa siga apuntando al grupo
+	// correcto pase lo que pase con los demas.
+	NextTileGroupId int `json:"nextTileGroupId,omitempty"`
 }
 
 // TileGroup define un rectangulo de celdas contiguas de este tileset que se
@@ -176,10 +193,38 @@ type Tileset struct {
 // lo ignora) -- Tile es el id local de la celda superior-izquierda del
 // grupo; Width/Height, su tamaño en tiles.
 type TileGroup struct {
+	// Id identifica el grupo de forma estable (nunca se reusa ni cambia al
+	// reordenar/renombrar/borrar otro grupo): es lo que cada objeto ya
+	// estampado guarda en Object.TileGroupId para seguir encontrando a SU
+	// grupo. omitempty porque un grupo creado antes de que existiera este
+	// campo puede no tenerlo todavia (el frontend se lo asigna recien al
+	// estampar la primera copia nueva, ver ensureTileGroupId).
+	Id     int    `json:"id,omitempty"`
 	Name   string `json:"name"`
 	Tile   int    `json:"tile"`
 	Width  int    `json:"width"`
 	Height int    `json:"height"`
+
+	// Collision es la forma de colision de la PLANTILLA: TODO objeto ya
+	// estampado de este grupo (por Object.TileGroupId) la comparte por
+	// referencia en vez de llevarse una copia -- editarla aca actualiza de
+	// una todas las copias ya puestas en el mapa (ver
+	// object-collision.js/tile-groups.js del frontend para el mecanismo
+	// completo). nil/vacio si el grupo todavia no tiene colision propia.
+	Collision []Shape `json:"collision,omitempty"`
+}
+
+// Shape es una forma de colision suelta, en coordenadas relativas a quien
+// sea que la contenga (hoy, TileGroup.Collision) -- mismos campos que
+// Object pero sin nada de lo que una forma no necesita (id, nombre, texto,
+// propiedades): una forma no es a su vez un objeto.
+type Shape struct {
+	X       float64 `json:"x"`
+	Y       float64 `json:"y"`
+	Width   float64 `json:"width"`
+	Height  float64 `json:"height"`
+	Ellipse bool    `json:"ellipse,omitempty"`
+	Point   bool    `json:"point,omitempty"`
 }
 
 // WangColor es un color/terreno definido dentro de un WangSet (ej. "pasto",

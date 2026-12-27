@@ -104,6 +104,7 @@ export const es = {
     contextPaste: 'Pegar',
     contextDeselect: 'Deseleccionar',
     tileGroupLayerName: 'Grupos de tiles',
+    collisionLayerName: 'Colisiones (mapa)',
   },
   minimapOverlay: {
     title: 'Haz clic para saltar a esa parte del mapa',
@@ -174,6 +175,22 @@ export const es = {
     properties: 'Propiedades',
     filePathPlaceholder: 'ruta/al/archivo',
     browseFile: 'Explorar…',
+    addCollision: 'Agregar colisión a este objeto',
+    editCollision: (n) => `Colisión (${n})`,
+    collisionShapeNotice: 'Forma de colisión del mapa, sin más propiedades.',
+    tileGroupCollisionNotice: (name) => `La colisión de este objeto viene de su grupo de tiles ("${name}"): se comparte con todas sus copias.`,
+    tileGroupCollisionUnresolved: 'Este objeto viene de un grupo de tiles que ya no se encuentra (se borró o su tileset ya no está en el mapa).',
+    editTileGroupCollisionFromInstance: 'Editar colisión del grupo',
+  },
+  tileGroupCollisionDialog: {
+    header: 'Colisión del grupo de tiles',
+    hint: (name) => `Define la forma de colisión de el grupo "${name}" — se aplica a TODAS las copias que ya estampaste en el mapa y a las que estampes de acá en más (no es una copia fija: si la volvés a editar, todas se actualizan juntas). No se dibuja en el mapa: es solo información para lo que sea que lea este mapa.`,
+    noShapes: 'Todavía no hay formas de colisión para este grupo.',
+  },
+  objectCollisionDialog: {
+    header: 'Colisión del objeto',
+    hint: (name) => `Define la forma de colisión de este objeto${name ? ` ("${name}")` : ''} — queda guardada en el objeto, asi que lo sigue dondequiera que se mueva o se duplique. No se dibuja en el mapa: es solo información para lo que sea que lea este mapa.`,
+    noShapes: 'Todavía no hay formas de colisión para este objeto.',
   },
   tileCollisionDialog: {
     header: 'Colisión del tile',
@@ -238,6 +255,7 @@ export const es = {
     createTileGroup: 'Crear grupo',
     tileGroupNamePlaceholder: 'nombre (ej. casa)',
     removeTileGroup: 'Quitar este grupo',
+    editTileGroupCollision: 'Colisión de este grupo (se aplica a todas sus copias ya estampadas)',
     tileGroupArmedHint: (name) => `"${name}" armado: un clic con la herramienta Sello lo estampa entero.`,
   },
   settingsDialog: {

@@ -482,6 +482,8 @@ export namespace mapjson {
 	    gid?: number;
 	    text?: ObjectText;
 	    sourceLayerId?: number;
+	    tileGroupId?: number;
+	    tilesetSource?: string;
 	    properties?: Property[];
 	
 	    static createFrom(source: any = {}) {
@@ -504,6 +506,8 @@ export namespace mapjson {
 	        this.gid = source["gid"];
 	        this.text = this.convertValues(source["text"], ObjectText);
 	        this.sourceLayerId = source["sourceLayerId"];
+	        this.tileGroupId = source["tileGroupId"];
+	        this.tilesetSource = source["tilesetSource"];
 	        this.properties = this.convertValues(source["properties"], Property);
 	    }
 	
@@ -658,6 +662,28 @@ export namespace mapjson {
 	
 	
 	
+	export class Shape {
+	    x: number;
+	    y: number;
+	    width: number;
+	    height: number;
+	    ellipse?: boolean;
+	    point?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Shape(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.x = source["x"];
+	        this.y = source["y"];
+	        this.width = source["width"];
+	        this.height = source["height"];
+	        this.ellipse = source["ellipse"];
+	        this.point = source["point"];
+	    }
+	}
 	export class TileObjectGroup {
 	    type: string;
 	    draworder: string;
@@ -733,10 +759,12 @@ export namespace mapjson {
 		}
 	}
 	export class TileGroup {
+	    id?: number;
 	    name: string;
 	    tile: number;
 	    width: number;
 	    height: number;
+	    collision?: Shape[];
 	
 	    static createFrom(source: any = {}) {
 	        return new TileGroup(source);
@@ -744,11 +772,31 @@ export namespace mapjson {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
 	        this.name = source["name"];
 	        this.tile = source["tile"];
 	        this.width = source["width"];
 	        this.height = source["height"];
+	        this.collision = this.convertValues(source["collision"], Shape);
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	
 	export class WangTile {
@@ -839,6 +887,7 @@ export namespace mapjson {
 	    imageheight?: number;
 	    wangsets?: WangSet[];
 	    tilegroups?: TileGroup[];
+	    nextTileGroupId?: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Tileset(source);
@@ -863,6 +912,7 @@ export namespace mapjson {
 	        this.imageheight = source["imageheight"];
 	        this.wangsets = this.convertValues(source["wangsets"], WangSet);
 	        this.tilegroups = this.convertValues(source["tilegroups"], TileGroup);
+	        this.nextTileGroupId = source["nextTileGroupId"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

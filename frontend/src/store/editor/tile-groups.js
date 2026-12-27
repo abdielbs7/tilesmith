@@ -13,6 +13,7 @@
 // que celdas de la capa pertenecen a un mismo objeto logico, y asi ordenarlas
 // en Z y aplicarles opacidad como una sola unidad contra un personaje que se
 // mueve, en vez de N celdas sueltas sin ninguna relacion entre si.
+import {toRaw} from 'vue'
 import {editor, activeTileset, activeLayer} from './core.js'
 import {withUndoSnapshot} from './history.js'
 import {stampGid} from './paint-orientation.js'
@@ -27,8 +28,104 @@ export function addTileGroup(name, tile, width, height) {
   if (!tileset) return
   withUndoSnapshot(() => {
     if (!tileset.tilegroups) tileset.tilegroups = []
-    tileset.tilegroups.push({name, tile, width, height})
+    const id = tileset.nextTileGroupId || 1
+    tileset.nextTileGroupId = id + 1
+    tileset.tilegroups.push({id, name, tile, width, height})
   })
+}
+
+// ensureTileGroupId le asigna un id estable a un grupo que todavia no tiene
+// uno -- el caso de cualquier mapa/tileset guardado ANTES de que tilegroups
+// empezara a llevar id (ver addTileGroup): sin esto, estampar una copia
+// nueva de un grupo asi guardaria tileGroupId undefined y nunca podria
+// resolver su colision via resolveTileGroupForInstance. Muta el grupo in
+// place (se llama siempre dentro de un withUndoSnapshot de quien estampa).
+function ensureTileGroupId(tileset, group) {
+  if (group.id != null) return group.id
+  const id = tileset.nextTileGroupId || 1
+  tileset.nextTileGroupId = id + 1
+  group.id = id
+  return id
+}
+
+// tileGroupCollisionShapes/setTileGroupCollisionShapes son la colision de la
+// PLANTILLA de un grupo (no la de un objeto ya estampado, ver
+// object-collision.js para eso): vive directo en el propio grupo
+// (tileset.tilegroups[i].collision, un array de formas), no como propiedad
+// Tiled de ningun objeto, porque tilegroups ya es de por si una extension
+// propia de Tilesmith fuera del esquema de Tiled -- no hace falta la vuelta
+// de "propiedad tipo string con JSON adentro" que si hace falta para un
+// objeto real. Es a proposito una REFERENCIA VIVA: todo objeto estampado de
+// este grupo (tenga el id que tenga) apunta a este array por tileGroupId en
+// vez de llevarse una copia al estamparse, asi que editarla aca actualiza de
+// una todas las copias ya puestas en el mapa, no solo las nuevas (ver
+// stampGroupAt y resolveTileGroupForInstance).
+export function tileGroupCollisionShapes(group) {
+  return group?.collision ?? []
+}
+
+export function setTileGroupCollisionShapes(group, shapes) {
+  if (!group) return
+  withUndoSnapshot(() => {
+    group.collision = structuredClone(toRaw(shapes))
+  })
+}
+
+// resolveTileGroupForInstance encuentra, para un objeto ya estampado (su
+// tileGroupId + tilesetSource, ver stampGroupAt), el grupo de la PLANTILLA
+// que le dio origen -- nil si ese tileset ya no esta en el mapa o si el
+// grupo se borro de ahi. Mismo criterio de busqueda que el motor Go
+// replicara del lado del juego (tilesetSource en vez de un indice: un indice
+// de tileset puede cambiar si se reordenan/agregan tilesets, el source no).
+export function resolveTileGroupForInstance(obj) {
+  if (!obj?.tilesetSource || obj.tileGroupId == null) return null
+  const tilesetIndex = editor.mapData?.tilesets?.findIndex((ref) => ref.source === obj.tilesetSource)
+  if (tilesetIndex === undefined || tilesetIndex === -1) return null
+  const tileset = editor.tilesets[tilesetIndex]?.tileset
+  const group = tileset?.tilegroups?.find((g) => g.id === obj.tileGroupId)
+  return group ? {tileset, tilesetIndex, group} : null
+}
+
+// migrateLegacyTileGroupInstances rellena tileGroupId/tilesetSource en
+// marcadores de grupo guardados ANTES de que existiera esa referencia viva
+// (ver ensureTileGroupId mas arriba): sin esto, un mapa de una version
+// anterior de Tilesmith se abre con sus grupos ya estampados sin poder
+// resolver nunca su colision (resolveTileGroupForInstance siempre null),
+// aunque la plantilla ya tenga colision definida -- bug reportado: "la
+// colision no se dibuja en el mapa al activar ver las colisiones". Busca,
+// para cada marcador sin referencia, un grupo con el mismo nombre y el mismo
+// tamano en pixeles en CUALQUIER tileset del mapa; si hay mas de una
+// coincidencia no hay forma de saber cual es la correcta, se deja sin
+// resolver antes que adivinar mal (el usuario puede re-estampar esa copia
+// puntual si hace falta). Se llama una sola vez al abrir el mapa (ver
+// buildDocFromState en documents.js); el resultado queda guardado la
+// proxima vez que se guarde, asi que para un archivo ya migrado esto no
+// vuelve a tocar nada.
+export function migrateLegacyTileGroupInstances(mapData, tilesets) {
+  if (!mapData?.layers || !mapData?.tilesets) return
+  for (const layer of mapData.layers) {
+    if (layer.type !== 'objectgroup') continue
+    for (const obj of layer.objects || []) {
+      if (obj.type !== TILE_GROUP_OBJECT_TYPE) continue
+      if (obj.tilesetSource && obj.tileGroupId != null) continue
+      const candidates = []
+      for (let i = 0; i < mapData.tilesets.length; i++) {
+        const tileset = tilesets[i]?.tileset
+        if (!tileset?.tilegroups?.length) continue
+        for (const group of tileset.tilegroups) {
+          if (group.name === obj.name
+              && group.width * tileset.tilewidth === obj.width
+              && group.height * tileset.tileheight === obj.height) {
+            candidates.push({tileset, source: mapData.tilesets[i].source, group})
+          }
+        }
+      }
+      if (candidates.length !== 1) continue
+      const {tileset, source, group} = candidates[0]
+      obj.tileGroupId = ensureTileGroupId(tileset, group)
+      obj.tilesetSource = source
+    }
+  }
 }
 
 export function removeTileGroup(index) {
@@ -117,6 +214,7 @@ export function stampGroupAt(col, row) {
     const map = editor.mapData
     const id = map.nextobjectid
     map.nextobjectid += 1
+    const tilesetRef = map.tilesets[editor.activeTilesetIndex]
     objLayer.objects.push({
       id,
       name: group.name,
@@ -131,6 +229,15 @@ export function stampGroupAt(col, row) {
       // estable, no indice): lo usa syncTileGroupTilesAfterMove para saber de
       // donde mover las celdas cuando se arrastra el marcador.
       sourceLayerId: layer.id,
+      // tileGroupId + tilesetSource: referencia viva a LA PLANTILLA (ver
+      // resolveTileGroupForInstance) para que su colision (tileset.tilegroups[
+      // ].collision) se pueda resolver en cualquier momento, incluso si se
+      // define o se edita DESPUES de haber estampado esta copia -- a
+      // proposito no se copia la forma aca, para que todas las copias de un
+      // mismo grupo se actualicen juntas en vez de quedar cada una con su
+      // propia version congelada.
+      tileGroupId: ensureTileGroupId(tileset, group),
+      tilesetSource: tilesetRef?.source,
     })
   })
 }

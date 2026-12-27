@@ -6,6 +6,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -810,8 +811,11 @@ func TestTileGroupRoundTrip(t *testing.T) {
 	}
 
 	state.Tilesets[0].Tileset.TileGroups = []mapjson.TileGroup{
-		{Name: "Casa", Tile: 1, Width: 2, Height: 2},
+		{Id: 1, Name: "Casa", Tile: 1, Width: 2, Height: 2, Collision: []mapjson.Shape{
+			{X: 1, Y: 2, Width: 3, Height: 4},
+		}},
 	}
+	state.Tilesets[0].Tileset.NextTileGroupId = 2
 
 	mapPath := filepath.Join(dir, "mapa.json")
 	if _, err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
@@ -823,8 +827,15 @@ func TestTileGroupRoundTrip(t *testing.T) {
 		t.Fatalf("OpenMap: %v", err)
 	}
 	groups := reopened.Tilesets[0].Tileset.TileGroups
-	want := []mapjson.TileGroup{{Name: "Casa", Tile: 1, Width: 2, Height: 2}}
-	if len(groups) != 1 || groups[0] != want[0] {
+	want := []mapjson.TileGroup{
+		{Id: 1, Name: "Casa", Tile: 1, Width: 2, Height: 2, Collision: []mapjson.Shape{
+			{X: 1, Y: 2, Width: 3, Height: 4},
+		}},
+	}
+	if len(groups) != 1 || !reflect.DeepEqual(groups[0], want[0]) {
 		t.Fatalf("TileGroups tras reabrir = %+v, queria %+v", groups, want)
+	}
+	if got := reopened.Tilesets[0].Tileset.NextTileGroupId; got != 2 {
+		t.Fatalf("NextTileGroupId tras reabrir = %d, queria 2", got)
 	}
 }

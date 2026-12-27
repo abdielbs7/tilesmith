@@ -149,6 +149,12 @@ export const editor = reactive({
   // ningun arreglo de ESTE objeto: localiza la forma real adentro de
   // editor.tilesets[tilesetIndex].tileset.tiles[].objectgroup.objects.
   selectedCollisionShape: null, // {tilesetIndex, localId, shapeIndex} | null
+  // Objeto de colision de MAPA elegido (ver collision-objects.js) -- una
+  // forma que cruza mas de una celda vive como UN objeto en una capa propia,
+  // no repetida por tile, asi que alcanza con su indice en esa lista. Mutuamente
+  // excluyente con selectedCollisionShape (clickear uno limpia el otro, ver
+  // onCollisionMouseDown en MapCanvas.vue).
+  selectedMapCollisionIndex: null, // number | null
   // Colapso de los 3 paneles principales de la barra lateral -- preferencia
   // de la sesion (como tool/objectTool), no de un documento en particular.
   panelsCollapsed: {palette: false, layers: false, properties: false},
@@ -195,6 +201,7 @@ export function toggleShowCollisions() {
   // apagado) y aparece resaltada de nuevo, quiza ya vieja/movida de lugar,
   // la proxima vez que se prenda el modo sin que el usuario haya tocado nada.
   editor.selectedCollisionShape = null
+  editor.selectedMapCollisionIndex = null
 }
 
 export function activeLayer() {

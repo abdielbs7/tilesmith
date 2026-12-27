@@ -39,6 +39,7 @@ import {
   canRedo,
   removeSelectedObject,
   removeCollisionShape,
+  removeMapCollisionObject,
   zoomIn,
   zoomOut,
   resetZoom,
@@ -283,6 +284,11 @@ function isEditingText(ev) {
 // siquiera es la dueña del tile seria el mismo bug que ya se arreglo para
 // seleccionar/arrastrar formas en el mapa.
 function deleteSelectedCollisionShape() {
+  if (editor.selectedMapCollisionIndex !== null) {
+    removeMapCollisionObject(editor.selectedMapCollisionIndex)
+    editor.selectedMapCollisionIndex = null
+    return
+  }
   if (!editor.selectedCollisionShape) return
   const {tilesetIndex, localId, shapeIndex} = editor.selectedCollisionShape
   removeCollisionShape(tilesetIndex, localId, shapeIndex)
@@ -330,7 +336,8 @@ function onKeydown(ev) {
     removeSelectedObject()
     return
   }
-  if (ev.key === 'Delete' && !isEditingText(ev) && editor.showCollisions && editor.selectedCollisionShape) {
+  if (ev.key === 'Delete' && !isEditingText(ev) && editor.showCollisions &&
+      (editor.selectedCollisionShape || editor.selectedMapCollisionIndex !== null)) {
     ev.preventDefault()
     deleteSelectedCollisionShape()
     return
@@ -408,7 +415,7 @@ onUnmounted(() => {
           </template>
         </SelectButton>
         <Button v-if="editor.showCollisions" icon="pi pi-trash" text size="small"
-                :disabled="!editor.selectedCollisionShape"
+                :disabled="!editor.selectedCollisionShape && editor.selectedMapCollisionIndex === null"
                 :title="strings.app.deleteCollisionShape" @click="deleteSelectedCollisionShape"/>
         <span v-if="showOrientationTools" class="flip-group">
           <Button text size="small" :class="{active: editor.paintFlipH}" :title="strings.app.flipH" @click="toggleFlipH">↔</Button>

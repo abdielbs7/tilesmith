@@ -8,6 +8,7 @@
 // sets de tipo "corner": solo llena los 4 indices impares (las esquinas) y
 // deja los pares (bordes) siempre en 0. El valor de cada posicion es 1 + el
 // indice del color en wangset.colors (0 = sin asignar), tal cual Tiled.
+import {toRaw} from 'vue'
 import {editor, activeTileset} from './core.js'
 import {withUndoSnapshot} from './history.js'
 import {tilesetIndexForGid} from './tilesets.js'
@@ -74,7 +75,13 @@ export function removeWangColor(colorIndex) {
         return v
       })
     })
-    set.wangtiles = set.wangtiles.filter((wt) => !wt.wangid.every((v) => v === 0))
+    // toRaw() antes de .filter() es obligatorio: ver el comentario grande de
+    // pruneTileEntryIfEmptyIn (tile-metadata.js) -- reasignar el resultado de
+    // .filter() sobre un arreglo reactivo sin pelarlo antes mete proxies de
+    // Vue escondidos en el arbol crudo, y la proxima vez que algo clone
+    // editor.tilesets entero (snapshotState, al deshacer) truena con
+    // DataCloneError silencioso, sin marcar el documento sucio.
+    set.wangtiles = toRaw(set.wangtiles).filter((wt) => !wt.wangid.every((v) => v === 0))
     if (editor.paintTerrainColorIndex === removedValue) editor.paintTerrainColorIndex = 0
     else if (editor.paintTerrainColorIndex > removedValue) editor.paintTerrainColorIndex -= 1
   })
@@ -96,7 +103,11 @@ export function cycleTerrainCorner(localId, corner) {
     }
     wt.wangid[corner] = (wt.wangid[corner] + 1) % (set.colors.length + 1)
     if (wt.wangid.every((v) => v === 0)) {
-      set.wangtiles = set.wangtiles.filter((w) => w !== wt)
+      // toRaw(), igual que arriba en removeWangColor -- y por eso se filtra
+      // por tileid en vez de identidad (w !== wt): una vez partiendo del
+      // arreglo crudo, wt (que puede venir de .find() sobre el arreglo
+      // reactivo) ya no es el mismo objeto en memoria que su version cruda.
+      set.wangtiles = toRaw(set.wangtiles).filter((w) => w.tileid !== localId)
     }
   })
 }
