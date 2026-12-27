@@ -229,6 +229,16 @@ function confirmCreateGroup() {
   draw()
 }
 
+// Doble click en un tile de la grilla = ir directo al editor de colision de
+// ESE tile, sin tener que bajar a mano hasta la seccion de colision cada vez
+// (tedio reportado -- clickear un tile y despues desplazarse para poder
+// editar su colision). El primer click de los dos ya selecciono el tile via
+// onGridMouseUp antes de que dblclick llegue a dispararse, asi que aca solo
+// hace falta abrir el dialogo.
+function onGridDoubleClick() {
+  showCollisionDialog.value = true
+}
+
 function onTabChange(value) {
   setActiveTilesetIndex(Number(value))
 }
@@ -436,6 +446,32 @@ function drawGridAndSelection(ctx) {
     ctx.stroke()
   }
 
+  // Triangulito en la esquina de cada tile que ya tiene al menos una forma
+  // de colision -- sin esto no hay forma de notar de un vistazo cuales le
+  // faltan todavia (bug reportado: "se te pueden pasar colisiones que no
+  // pusiste"). Detras de editor.showCollisions (apagado por defecto): dibujar
+  // esto siempre tapaba pixeles reales del arte del tile justo cuando mas
+  // hace falta verlos bien (otro bug reportado, al reves del anterior) --
+  // tileset.tiles es la lista rala de solo los tiles con algo que contar (ver
+  // tile-metadata.js), mucho mas barato que recorrer los tilecount ids uno
+  // por uno.
+  if (editor.showCollisions) {
+    ctx.fillStyle = '#ffcc00'
+    for (const t of tileset.value.tiles ?? []) {
+      if (!t.objectgroup?.objects?.length) continue
+      const col = t.id % columns.value
+      const row = Math.floor(t.id / columns.value)
+      const x = col * tw
+      const y = row * th
+      ctx.beginPath()
+      ctx.moveTo(x + tw - 6, y)
+      ctx.lineTo(x + tw, y)
+      ctx.lineTo(x + tw, y + 6)
+      ctx.closePath()
+      ctx.fill()
+    }
+  }
+
   // Rectangulo de grupo (en arrastre o ya armado) tiene prioridad sobre el
   // recuadro de un solo tile -- son mutuamente excluyentes en la practica: un
   // click sin arrastre limpia tileRectSelection y vuelve a elegir un tile
@@ -479,6 +515,11 @@ onUnmounted(() => {
   window.removeEventListener('mouseup', onGridMouseUp)
 })
 watch(() => bundle.value?.tilesetImageDataUrl, draw, {flush: 'post'})
+// Redibuja al volver del dialogo de colision, para que el triangulito de
+// aviso (ver drawGridAndSelection) aparezca de una sin tener que cambiar de
+// tile o de tileset primero.
+watch(selectedCollisionCount, draw)
+watch(() => editor.showCollisions, draw)
 watch(
     () => editor.activeTilesetIndex,
     () => {
@@ -540,7 +581,8 @@ watch(
             </div>
           </div>
           <div v-else class="canvas-stack">
-            <canvas ref="canvasRef" :style="displayStyle" @mousedown="onGridMouseDown"></canvas>
+            <canvas ref="canvasRef" :style="displayStyle" :title="strings.tilesetPalette.gridTitle"
+                    @mousedown="onGridMouseDown" @dblclick="onGridDoubleClick"></canvas>
             <div v-if="editor.terrainEditMode && wangSet" class="terrain-overlay" :style="selectedCellStyle">
               <div class="tq" :style="{background: cornerBg(selectedCorners.tl)}" :title="strings.tilesetPalette.cornerTopLeft"
                    @click.stop="cycleTerrainCorner(selectedLocalId, WANG_TOP_LEFT)"></div>

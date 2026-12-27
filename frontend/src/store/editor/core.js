@@ -130,6 +130,25 @@ export const editor = reactive({
   // se imantan sin importar esto: su posicion tiene que quedar alineada a la
   // grilla si o si para poder mover las celdas que representan.
   snapToGrid: true,
+  // Mostrar/ocultar las formas de colision guardadas -- apagado por defecto:
+  // son datos para el juego, no arte, y dibujarlas siempre tapaba pixeles del
+  // tile justo cuando mas hace falta verlos bien (bug reportado: el
+  // triangulito de aviso de TilesetPalette.vue tapaba detalle del dibujo).
+  // Preferencia de la sesion (como snapToGrid), no de un documento en
+  // particular: ver uso en TilesetPalette.vue (triangulo por tile) y
+  // MapCanvas.vue (rectangulos semitransparentes sobre el mapa).
+  showCollisions: false,
+  // Que herramienta de colision esta activa cuando editor.showCollisions
+  // esta prendido -- mismo rol que tool/objectTool, pero para dibujar/editar
+  // formas de colision directo en el mapa (ver collision-paint.js). 'select'
+  // por default: entrar al modo colision no deberia poder dibujar nada por
+  // accidente antes de elegir a proposito rect/ellipse/point.
+  collisionTool: 'select', // 'select' | 'rect' | 'ellipse' | 'point'
+  // Forma de colision elegida en el mapa (para moverla/redimensionarla o
+  // borrarla con Delete) -- null si no hay ninguna. No es un indice en
+  // ningun arreglo de ESTE objeto: localiza la forma real adentro de
+  // editor.tilesets[tilesetIndex].tileset.tiles[].objectgroup.objects.
+  selectedCollisionShape: null, // {tilesetIndex, localId, shapeIndex} | null
   // Colapso de los 3 paneles principales de la barra lateral -- preferencia
   // de la sesion (como tool/objectTool), no de un documento en particular.
   panelsCollapsed: {palette: false, layers: false, properties: false},
@@ -167,6 +186,15 @@ export function togglePanelCollapsed(name) {
 
 export function toggleSnapToGrid() {
   editor.snapToGrid = !editor.snapToGrid
+}
+
+export function toggleShowCollisions() {
+  editor.showCollisions = !editor.showCollisions
+  // Sin esto, una forma elegida en una sesion de edicion queda "seleccionada"
+  // de forma invisible (el overlay que la resalta no se dibuja con el modo
+  // apagado) y aparece resaltada de nuevo, quiza ya vieja/movida de lugar,
+  // la proxima vez que se prenda el modo sin que el usuario haya tocado nada.
+  editor.selectedCollisionShape = null
 }
 
 export function activeLayer() {
