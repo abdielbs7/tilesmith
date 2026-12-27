@@ -6,7 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"tilesmith/backend/mapio"
 	"tilesmith/backend/mapjson"
+	"tilesmith/backend/project"
 )
 
 func TestNewProjectCustomFolders(t *testing.T) {
@@ -21,8 +23,8 @@ func TestNewProjectCustomFolders(t *testing.T) {
 	if state.Project.TilesetsDir != "fichas" || state.Project.ImagesDir != "recursos" {
 		t.Fatalf("carpetas = %+v, queria fichas/recursos", state.Project)
 	}
-	if state.Path != filepath.Join(root, ProjectFileName) {
-		t.Fatalf("Path = %q, queria %q", state.Path, filepath.Join(root, ProjectFileName))
+	if state.Path != filepath.Join(root, project.FileName) {
+		t.Fatalf("Path = %q, queria %q", state.Path, filepath.Join(root, project.FileName))
 	}
 	for _, dir := range []string{"fichas", "recursos"} {
 		if info, err := os.Stat(filepath.Join(root, dir)); err != nil || !info.IsDir() {
@@ -33,11 +35,11 @@ func TestNewProjectCustomFolders(t *testing.T) {
 		t.Error("no deberia existir una carpeta maps/: los mapas van en la raiz")
 	}
 
-	data, err := os.ReadFile(filepath.Join(root, ProjectFileName))
+	data, err := os.ReadFile(filepath.Join(root, project.FileName))
 	if err != nil {
 		t.Fatalf("leyendo tilesmith.json: %v", err)
 	}
-	var onDisk Project
+	var onDisk project.Project
 	if err := json.Unmarshal(data, &onDisk); err != nil {
 		t.Fatalf("tilesmith.json invalido: %v", err)
 	}
@@ -90,13 +92,13 @@ func TestSaveMapWithImageSubdir(t *testing.T) {
 		t.Fatalf("NewProject: %v", err)
 	}
 
-	state, err := app.NewMap(NewMapParams{TilesetImagePath: tilesetImage, TileWidth: 32, TileHeight: 32, MapWidth: 2, MapHeight: 2})
+	state, err := app.NewMap(mapio.NewMapParams{TilesetImagePath: tilesetImage, TileWidth: 32, TileHeight: 32, MapWidth: 2, MapHeight: 2})
 	if err != nil {
 		t.Fatalf("NewMap: %v", err)
 	}
 	state.Tilesets[0].ImageSubdir = "piso"
 
-	layout := ProjectLayout{ProjectRoot: projectState.RootDir, TilesetsDir: projectState.Project.TilesetsDir, ImagesDir: projectState.Project.ImagesDir}
+	layout := mapio.Layout{ProjectRoot: projectState.RootDir, TilesetsDir: projectState.Project.TilesetsDir, ImagesDir: projectState.Project.ImagesDir}
 	mapPath := filepath.Join(projectDir, "mapa.json")
 	saved, err := app.SaveMap(mapPath, *state, layout)
 	if err != nil {
@@ -161,9 +163,9 @@ func TestSaveMapUpdatesProjectMapPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewProject: %v", err)
 	}
-	layout := ProjectLayout{ProjectRoot: projectState.RootDir, TilesetsDir: projectState.Project.TilesetsDir, ImagesDir: projectState.Project.ImagesDir}
+	layout := mapio.Layout{ProjectRoot: projectState.RootDir, TilesetsDir: projectState.Project.TilesetsDir, ImagesDir: projectState.Project.ImagesDir}
 
-	state, err := app.NewMap(NewMapParams{TileWidth: 32, TileHeight: 32, MapWidth: 2, MapHeight: 2})
+	state, err := app.NewMap(mapio.NewMapParams{TileWidth: 32, TileHeight: 32, MapWidth: 2, MapHeight: 2})
 	if err != nil {
 		t.Fatalf("NewMap: %v", err)
 	}
@@ -207,9 +209,9 @@ func TestRenameTilesetMovesFilesOnDisk(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewProject: %v", err)
 	}
-	layout := ProjectLayout{ProjectRoot: projectState.RootDir, TilesetsDir: projectState.Project.TilesetsDir, ImagesDir: projectState.Project.ImagesDir}
+	layout := mapio.Layout{ProjectRoot: projectState.RootDir, TilesetsDir: projectState.Project.TilesetsDir, ImagesDir: projectState.Project.ImagesDir}
 
-	state, err := app.NewMap(NewMapParams{TilesetImagePath: tilesetImage, TileWidth: 32, TileHeight: 32, MapWidth: 2, MapHeight: 2})
+	state, err := app.NewMap(mapio.NewMapParams{TilesetImagePath: tilesetImage, TileWidth: 32, TileHeight: 32, MapWidth: 2, MapHeight: 2})
 	if err != nil {
 		t.Fatalf("NewMap: %v", err)
 	}
@@ -226,7 +228,7 @@ func TestRenameTilesetMovesFilesOnDisk(t *testing.T) {
 	oldSource := saved.MapData.TileSets[0].Source
 	oldTileset := saved.Tilesets[0].Tileset // Image = "../assets/tileset.png"
 
-	result, err := app.RenameTileset(RenameTilesetParams{
+	result, err := app.RenameTileset(mapio.RenameTilesetParams{
 		MapPath:        mapPath,
 		OldSource:      oldSource,
 		Tileset:        oldTileset,
@@ -272,10 +274,10 @@ func TestRenameTilesetToleratesMissingFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewProject: %v", err)
 	}
-	layout := ProjectLayout{ProjectRoot: projectState.RootDir, TilesetsDir: projectState.Project.TilesetsDir, ImagesDir: projectState.Project.ImagesDir}
+	layout := mapio.Layout{ProjectRoot: projectState.RootDir, TilesetsDir: projectState.Project.TilesetsDir, ImagesDir: projectState.Project.ImagesDir}
 	mapPath := filepath.Join(projectDir, "mapa.json")
 
-	result, err := app.RenameTileset(RenameTilesetParams{
+	result, err := app.RenameTileset(mapio.RenameTilesetParams{
 		MapPath:        mapPath,
 		OldSource:      "tilesets/nunca-existio.json",
 		Tileset:        mapjson.Tileset{},

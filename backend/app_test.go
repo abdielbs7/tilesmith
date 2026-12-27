@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"tilesmith/backend/mapio"
 	"tilesmith/backend/mapjson"
 )
 
@@ -51,7 +52,7 @@ func TestNewMapSaveOpenRoundTrip(t *testing.T) {
 
 	app := NewApp()
 
-	state, err := app.NewMap(NewMapParams{
+	state, err := app.NewMap(mapio.NewMapParams{
 		TilesetImagePath: tilesetImage,
 		TileWidth:        32,
 		TileHeight:       32,
@@ -83,7 +84,7 @@ func TestNewMapSaveOpenRoundTrip(t *testing.T) {
 	state.MapData.Layers[0].Data[5] = 4 // tile local 3, ultima celda
 
 	mapPath := filepath.Join(dir, "mapa.json")
-	if _, err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
+	if _, err := app.SaveMap(mapPath, *state, mapio.Layout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 
@@ -97,7 +98,7 @@ func TestNewMapSaveOpenRoundTrip(t *testing.T) {
 		t.Fatalf("no se escribio la imagen del tileset junto al tileset: %v", err)
 	}
 
-	reopened, err := app.OpenMap(mapPath, ProjectLayout{})
+	reopened, err := app.OpenMap(mapPath, mapio.Layout{})
 	if err != nil {
 		t.Fatalf("OpenMap: %v", err)
 	}
@@ -129,7 +130,7 @@ func TestNewMapRejectsTileLargerThanImage(t *testing.T) {
 	tilesetImage := writeTestTileset(t, dir, 2, 2, 32)
 
 	app := NewApp()
-	_, err := app.NewMap(NewMapParams{
+	_, err := app.NewMap(mapio.NewMapParams{
 		TilesetImagePath: tilesetImage,
 		TileWidth:        1000,
 		TileHeight:       1000,
@@ -149,7 +150,7 @@ func TestObjectLayerRoundTrip(t *testing.T) {
 	tilesetImage := writeTestTileset(t, dir, 2, 2, 32)
 
 	app := NewApp()
-	state, err := app.NewMap(NewMapParams{
+	state, err := app.NewMap(mapio.NewMapParams{
 		TilesetImagePath: tilesetImage,
 		TileWidth:        32,
 		TileHeight:       32,
@@ -191,11 +192,11 @@ func TestObjectLayerRoundTrip(t *testing.T) {
 	state.MapData.Layers = append(state.MapData.Layers, objectLayer)
 
 	mapPath := filepath.Join(dir, "mapa.json")
-	if _, err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
+	if _, err := app.SaveMap(mapPath, *state, mapio.Layout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 
-	reopened, err := app.OpenMap(mapPath, ProjectLayout{})
+	reopened, err := app.OpenMap(mapPath, mapio.Layout{})
 	if err != nil {
 		t.Fatalf("OpenMap: %v", err)
 	}
@@ -238,7 +239,7 @@ func TestTileAnimationRoundTrip(t *testing.T) {
 	tilesetImage := writeTestTileset(t, dir, 2, 2, 32)
 
 	app := NewApp()
-	state, err := app.NewMap(NewMapParams{
+	state, err := app.NewMap(mapio.NewMapParams{
 		TilesetImagePath: tilesetImage,
 		TileWidth:        32,
 		TileHeight:       32,
@@ -261,11 +262,11 @@ func TestTileAnimationRoundTrip(t *testing.T) {
 	}
 
 	mapPath := filepath.Join(dir, "mapa.json")
-	if _, err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
+	if _, err := app.SaveMap(mapPath, *state, mapio.Layout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 
-	reopened, err := app.OpenMap(mapPath, ProjectLayout{})
+	reopened, err := app.OpenMap(mapPath, mapio.Layout{})
 	if err != nil {
 		t.Fatalf("OpenMap: %v", err)
 	}
@@ -304,7 +305,7 @@ func TestApplyAutoMapEndToEnd(t *testing.T) {
 	app := NewApp()
 
 	// Mapa de reglas: donde este el tile local 0, reemplazarlo por el 1.
-	ruleState, err := app.NewMap(NewMapParams{TilesetImagePath: tilesetImage, TileWidth: 32, TileHeight: 32, MapWidth: 1, MapHeight: 1})
+	ruleState, err := app.NewMap(mapio.NewMapParams{TilesetImagePath: tilesetImage, TileWidth: 32, TileHeight: 32, MapWidth: 1, MapHeight: 1})
 	if err != nil {
 		t.Fatalf("NewMap (regla): %v", err)
 	}
@@ -316,12 +317,12 @@ func TestApplyAutoMapEndToEnd(t *testing.T) {
 		Name: "output_Ground", Type: "tilelayer", Visible: true,
 	})
 	ruleMapPath := filepath.Join(dir, "regla.json")
-	if _, err := app.SaveMap(ruleMapPath, *ruleState, ProjectLayout{}); err != nil {
+	if _, err := app.SaveMap(ruleMapPath, *ruleState, mapio.Layout{}); err != nil {
 		t.Fatalf("SaveMap (regla): %v", err)
 	}
 
 	// Mapa destino: una fila de 4 celdas, todas con el tile local 0.
-	target, err := app.NewMap(NewMapParams{TilesetImagePath: tilesetImage, TileWidth: 32, TileHeight: 32, MapWidth: 4, MapHeight: 1})
+	target, err := app.NewMap(mapio.NewMapParams{TilesetImagePath: tilesetImage, TileWidth: 32, TileHeight: 32, MapWidth: 4, MapHeight: 1})
 	if err != nil {
 		t.Fatalf("NewMap (destino): %v", err)
 	}
@@ -331,7 +332,7 @@ func TestApplyAutoMapEndToEnd(t *testing.T) {
 		target.MapData.Layers[0].Data[i] = targetFirstGid + 0
 	}
 
-	result, err := app.ApplyAutoMap(ApplyAutoMapParams{
+	result, err := app.ApplyAutoMap(mapio.ApplyAutoMapParams{
 		MapData:     target.MapData,
 		Tilesets:    []mapjson.Tileset{target.Tilesets[0].Tileset},
 		RuleMapPath: ruleMapPath,
@@ -359,20 +360,20 @@ func TestApplyAutoMapRejectsMismatchedTileset(t *testing.T) {
 	ruleImage := writeTestTileset(t, ruleDir, 2, 2, 16) // mismo layout, tile de otro tamano
 
 	app := NewApp()
-	target, err := app.NewMap(NewMapParams{TilesetImagePath: targetImage, TileWidth: 32, TileHeight: 32, MapWidth: 2, MapHeight: 2})
+	target, err := app.NewMap(mapio.NewMapParams{TilesetImagePath: targetImage, TileWidth: 32, TileHeight: 32, MapWidth: 2, MapHeight: 2})
 	if err != nil {
 		t.Fatalf("NewMap (destino): %v", err)
 	}
-	ruleState, err := app.NewMap(NewMapParams{TilesetImagePath: ruleImage, TileWidth: 16, TileHeight: 16, MapWidth: 1, MapHeight: 1})
+	ruleState, err := app.NewMap(mapio.NewMapParams{TilesetImagePath: ruleImage, TileWidth: 16, TileHeight: 16, MapWidth: 1, MapHeight: 1})
 	if err != nil {
 		t.Fatalf("NewMap (regla): %v", err)
 	}
 	ruleMapPath := filepath.Join(ruleDir, "regla.json")
-	if _, err := app.SaveMap(ruleMapPath, *ruleState, ProjectLayout{}); err != nil {
+	if _, err := app.SaveMap(ruleMapPath, *ruleState, mapio.Layout{}); err != nil {
 		t.Fatalf("SaveMap (regla): %v", err)
 	}
 
-	_, err = app.ApplyAutoMap(ApplyAutoMapParams{MapData: target.MapData, Tilesets: []mapjson.Tileset{target.Tilesets[0].Tileset}, RuleMapPath: ruleMapPath})
+	_, err = app.ApplyAutoMap(mapio.ApplyAutoMapParams{MapData: target.MapData, Tilesets: []mapjson.Tileset{target.Tilesets[0].Tileset}, RuleMapPath: ruleMapPath})
 	if err == nil {
 		t.Fatal("se esperaba un error: el mapa de reglas usa un tileset con otro tamano de tile")
 	}
@@ -386,7 +387,7 @@ func TestMapLevelPropertiesRoundTrip(t *testing.T) {
 	tilesetImage := writeTestTileset(t, dir, 2, 2, 32)
 
 	app := NewApp()
-	state, err := app.NewMap(NewMapParams{TilesetImagePath: tilesetImage, TileWidth: 32, TileHeight: 32, MapWidth: 2, MapHeight: 2})
+	state, err := app.NewMap(mapio.NewMapParams{TilesetImagePath: tilesetImage, TileWidth: 32, TileHeight: 32, MapWidth: 2, MapHeight: 2})
 	if err != nil {
 		t.Fatalf("NewMap: %v", err)
 	}
@@ -396,10 +397,10 @@ func TestMapLevelPropertiesRoundTrip(t *testing.T) {
 	}
 
 	mapPath := filepath.Join(dir, "mapa.json")
-	if _, err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
+	if _, err := app.SaveMap(mapPath, *state, mapio.Layout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
-	reopened, err := app.OpenMap(mapPath, ProjectLayout{})
+	reopened, err := app.OpenMap(mapPath, mapio.Layout{})
 	if err != nil {
 		t.Fatalf("OpenMap: %v", err)
 	}
@@ -441,7 +442,7 @@ func TestCollectionTilesetRoundTrip(t *testing.T) {
 	barn := writeTestImage(t, dir, "barn.png", 64, 32, color.RGBA{150, 30, 30, 255})
 
 	app := NewApp()
-	state, err := app.NewMap(NewMapParams{
+	state, err := app.NewMap(mapio.NewMapParams{
 		TilesetImagePaths: []string{house, barn},
 		MapWidth:          5,
 		MapHeight:         5,
@@ -472,11 +473,11 @@ func TestCollectionTilesetRoundTrip(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(mapPath), 0o755); err != nil {
 		t.Fatalf("creando carpeta de salida: %v", err)
 	}
-	if _, err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
+	if _, err := app.SaveMap(mapPath, *state, mapio.Layout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 
-	reopened, err := app.OpenMap(mapPath, ProjectLayout{})
+	reopened, err := app.OpenMap(mapPath, mapio.Layout{})
 	if err != nil {
 		t.Fatalf("OpenMap: %v", err)
 	}
@@ -502,7 +503,7 @@ func TestAddTilesetToExistingMap(t *testing.T) {
 	barn := writeTestImage(t, dir, "barn.png", 64, 32, color.RGBA{150, 30, 30, 255})
 
 	app := NewApp()
-	state, err := app.NewMap(NewMapParams{
+	state, err := app.NewMap(mapio.NewMapParams{
 		TilesetImagePath: floorImage, TileWidth: 32, TileHeight: 32, MapWidth: 4, MapHeight: 4,
 	})
 	if err != nil {
@@ -514,7 +515,7 @@ func TestAddTilesetToExistingMap(t *testing.T) {
 
 	// El frontend calcula el proximo firstgid a partir de lo que ya tiene cargado.
 	nextFirstGid := state.MapData.TileSets[0].FirstGid + state.Tilesets[0].Tileset.TileCount
-	added, err := app.AddTileset(AddTilesetParams{
+	added, err := app.AddTileset(mapio.AddTilesetParams{
 		MapData:           state.MapData,
 		NextFirstGid:      nextFirstGid,
 		TilesetImagePaths: []string{house, barn},
@@ -535,7 +536,7 @@ func TestAddTilesetToExistingMap(t *testing.T) {
 		t.Fatalf("el tileset agregado no es la coleccion esperada: %+v", added.AddedTileset.Tileset)
 	}
 
-	// Como haria el frontend: arma el EditorState completo (piso + edificios)
+	// Como haria el frontend: arma el mapio.EditorState completo (piso + edificios)
 	// y pinta una celda con un edificio, para confirmar que el gid de un
 	// tileset que no es el primero tambien sobrevive un save/open.
 	state.MapData = added.MapData
@@ -543,11 +544,11 @@ func TestAddTilesetToExistingMap(t *testing.T) {
 	state.MapData.Layers[0].Data[0] = nextFirstGid + 1 // el granero (tile local 1)
 
 	mapPath := filepath.Join(dir, "pueblo.json")
-	if _, err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
+	if _, err := app.SaveMap(mapPath, *state, mapio.Layout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 
-	reopened, err := app.OpenMap(mapPath, ProjectLayout{})
+	reopened, err := app.OpenMap(mapPath, mapio.Layout{})
 	if err != nil {
 		t.Fatalf("OpenMap: %v", err)
 	}
@@ -573,7 +574,7 @@ func TestTextAndTileObjectRoundTrip(t *testing.T) {
 	tilesetImage := writeTestTileset(t, dir, 2, 2, 32)
 
 	app := NewApp()
-	state, err := app.NewMap(NewMapParams{
+	state, err := app.NewMap(mapio.NewMapParams{
 		TilesetImagePath: tilesetImage, TileWidth: 32, TileHeight: 32, MapWidth: 4, MapHeight: 4,
 	})
 	if err != nil {
@@ -598,11 +599,11 @@ func TestTextAndTileObjectRoundTrip(t *testing.T) {
 	state.MapData.Layers = append(state.MapData.Layers, objectLayer)
 
 	mapPath := filepath.Join(dir, "mapa.json")
-	if _, err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
+	if _, err := app.SaveMap(mapPath, *state, mapio.Layout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 
-	reopened, err := app.OpenMap(mapPath, ProjectLayout{})
+	reopened, err := app.OpenMap(mapPath, mapio.Layout{})
 	if err != nil {
 		t.Fatalf("OpenMap: %v", err)
 	}
@@ -623,7 +624,7 @@ func TestLayerLockedRoundTrip(t *testing.T) {
 	tilesetImage := writeTestTileset(t, dir, 2, 2, 32)
 
 	app := NewApp()
-	state, err := app.NewMap(NewMapParams{
+	state, err := app.NewMap(mapio.NewMapParams{
 		TilesetImagePath: tilesetImage, TileWidth: 32, TileHeight: 32, MapWidth: 2, MapHeight: 2,
 	})
 	if err != nil {
@@ -632,11 +633,11 @@ func TestLayerLockedRoundTrip(t *testing.T) {
 	state.MapData.Layers[0].Locked = true
 
 	mapPath := filepath.Join(dir, "mapa.json")
-	if _, err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
+	if _, err := app.SaveMap(mapPath, *state, mapio.Layout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 
-	reopened, err := app.OpenMap(mapPath, ProjectLayout{})
+	reopened, err := app.OpenMap(mapPath, mapio.Layout{})
 	if err != nil {
 		t.Fatalf("OpenMap: %v", err)
 	}
@@ -662,7 +663,7 @@ func TestFlippedGidRoundTrip(t *testing.T) {
 	tilesetImage := writeTestTileset(t, dir, 2, 2, 32)
 
 	app := NewApp()
-	state, err := app.NewMap(NewMapParams{
+	state, err := app.NewMap(mapio.NewMapParams{
 		TilesetImagePath: tilesetImage, TileWidth: 32, TileHeight: 32, MapWidth: 2, MapHeight: 2,
 	})
 	if err != nil {
@@ -679,11 +680,11 @@ func TestFlippedGidRoundTrip(t *testing.T) {
 	state.MapData.Layers[0].Data[0] = flippedGid
 
 	mapPath := filepath.Join(dir, "mapa.json")
-	if _, err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
+	if _, err := app.SaveMap(mapPath, *state, mapio.Layout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 
-	reopened, err := app.OpenMap(mapPath, ProjectLayout{})
+	reopened, err := app.OpenMap(mapPath, mapio.Layout{})
 	if err != nil {
 		t.Fatalf("OpenMap: %v", err)
 	}
@@ -697,7 +698,7 @@ func TestTileCollisionRoundTrip(t *testing.T) {
 	tilesetImage := writeTestTileset(t, dir, 2, 2, 32)
 
 	app := NewApp()
-	state, err := app.NewMap(NewMapParams{
+	state, err := app.NewMap(mapio.NewMapParams{
 		TilesetImagePath: tilesetImage, TileWidth: 32, TileHeight: 32, MapWidth: 2, MapHeight: 2,
 	})
 	if err != nil {
@@ -719,11 +720,11 @@ func TestTileCollisionRoundTrip(t *testing.T) {
 	}
 
 	mapPath := filepath.Join(dir, "mapa.json")
-	if _, err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
+	if _, err := app.SaveMap(mapPath, *state, mapio.Layout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 
-	reopened, err := app.OpenMap(mapPath, ProjectLayout{})
+	reopened, err := app.OpenMap(mapPath, mapio.Layout{})
 	if err != nil {
 		t.Fatalf("OpenMap: %v", err)
 	}
@@ -748,7 +749,7 @@ func TestWangSetRoundTrip(t *testing.T) {
 	tilesetImage := writeTestTileset(t, dir, 2, 2, 32)
 
 	app := NewApp()
-	state, err := app.NewMap(NewMapParams{
+	state, err := app.NewMap(mapio.NewMapParams{
 		TilesetImagePath: tilesetImage, TileWidth: 32, TileHeight: 32, MapWidth: 2, MapHeight: 2,
 	})
 	if err != nil {
@@ -774,11 +775,11 @@ func TestWangSetRoundTrip(t *testing.T) {
 	}
 
 	mapPath := filepath.Join(dir, "mapa.json")
-	if _, err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
+	if _, err := app.SaveMap(mapPath, *state, mapio.Layout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 
-	reopened, err := app.OpenMap(mapPath, ProjectLayout{})
+	reopened, err := app.OpenMap(mapPath, mapio.Layout{})
 	if err != nil {
 		t.Fatalf("OpenMap: %v", err)
 	}
@@ -803,7 +804,7 @@ func TestTileGroupRoundTrip(t *testing.T) {
 	tilesetImage := writeTestTileset(t, dir, 4, 4, 32)
 
 	app := NewApp()
-	state, err := app.NewMap(NewMapParams{
+	state, err := app.NewMap(mapio.NewMapParams{
 		TilesetImagePath: tilesetImage, TileWidth: 32, TileHeight: 32, MapWidth: 4, MapHeight: 4,
 	})
 	if err != nil {
@@ -818,11 +819,11 @@ func TestTileGroupRoundTrip(t *testing.T) {
 	state.Tilesets[0].Tileset.NextTileGroupId = 2
 
 	mapPath := filepath.Join(dir, "mapa.json")
-	if _, err := app.SaveMap(mapPath, *state, ProjectLayout{}); err != nil {
+	if _, err := app.SaveMap(mapPath, *state, mapio.Layout{}); err != nil {
 		t.Fatalf("SaveMap: %v", err)
 	}
 
-	reopened, err := app.OpenMap(mapPath, ProjectLayout{})
+	reopened, err := app.OpenMap(mapPath, mapio.Layout{})
 	if err != nil {
 		t.Fatalf("OpenMap: %v", err)
 	}

@@ -1,4 +1,4 @@
-export namespace backend {
+export namespace mapio {
 	
 	export class AddTilesetParams {
 	    mapData: mapjson.Map;
@@ -40,14 +40,14 @@ export namespace backend {
 		    return a;
 		}
 	}
-	export class TilesetBundle {
+	export class Bundle {
 	    tileset: mapjson.Tileset;
 	    tilesetImageDataUrl?: string;
 	    tileImageUrls?: Record<string, string>;
 	    imageSubdir?: string;
 	
 	    static createFrom(source: any = {}) {
-	        return new TilesetBundle(source);
+	        return new Bundle(source);
 	    }
 	
 	    constructor(source: any = {}) {
@@ -78,7 +78,7 @@ export namespace backend {
 	}
 	export class AddTilesetResult {
 	    mapData: mapjson.Map;
-	    addedTileset: TilesetBundle;
+	    addedTileset: Bundle;
 	
 	    static createFrom(source: any = {}) {
 	        return new AddTilesetResult(source);
@@ -87,7 +87,7 @@ export namespace backend {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.mapData = this.convertValues(source["mapData"], mapjson.Map);
-	        this.addedTileset = this.convertValues(source["addedTileset"], TilesetBundle);
+	        this.addedTileset = this.convertValues(source["addedTileset"], Bundle);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -174,6 +174,7 @@ export namespace backend {
 		    return a;
 		}
 	}
+	
 	export class DeleteTilesetFilesParams {
 	    mapPath: string;
 	    source: string;
@@ -210,7 +211,7 @@ export namespace backend {
 	}
 	export class EditorState {
 	    mapData: mapjson.Map;
-	    tilesets: TilesetBundle[];
+	    tilesets: Bundle[];
 	
 	    static createFrom(source: any = {}) {
 	        return new EditorState(source);
@@ -219,7 +220,7 @@ export namespace backend {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.mapData = this.convertValues(source["mapData"], mapjson.Map);
-	        this.tilesets = this.convertValues(source["tilesets"], TilesetBundle);
+	        this.tilesets = this.convertValues(source["tilesets"], Bundle);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -239,6 +240,22 @@ export namespace backend {
 		    }
 		    return a;
 		}
+	}
+	export class Layout {
+	    projectRoot: string;
+	    tilesetsDir: string;
+	    imagesDir: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Layout(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.projectRoot = source["projectRoot"];
+	        this.tilesetsDir = source["tilesetsDir"];
+	        this.imagesDir = source["imagesDir"];
+	    }
 	}
 	export class NewMapParams {
 	    tilesetImagePath: string;
@@ -262,81 +279,13 @@ export namespace backend {
 	        this.mapHeight = source["mapHeight"];
 	    }
 	}
-	export class Project {
-	    name: string;
-	    tilesetsDir: string;
-	    imagesDir: string;
-	    mapPath?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new Project(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.tilesetsDir = source["tilesetsDir"];
-	        this.imagesDir = source["imagesDir"];
-	        this.mapPath = source["mapPath"];
-	    }
-	}
-	export class ProjectLayout {
-	    projectRoot: string;
-	    tilesetsDir: string;
-	    imagesDir: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new ProjectLayout(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.projectRoot = source["projectRoot"];
-	        this.tilesetsDir = source["tilesetsDir"];
-	        this.imagesDir = source["imagesDir"];
-	    }
-	}
-	export class ProjectState {
-	    project: Project;
-	    path: string;
-	    rootDir: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new ProjectState(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.project = this.convertValues(source["project"], Project);
-	        this.path = source["path"];
-	        this.rootDir = source["rootDir"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
 	export class RenameTilesetParams {
 	    mapPath: string;
 	    oldSource: string;
 	    tileset: mapjson.Tileset;
 	    newName: string;
 	    newImageSubdir: string;
-	    layout: ProjectLayout;
+	    layout: Layout;
 	
 	    static createFrom(source: any = {}) {
 	        return new RenameTilesetParams(source);
@@ -349,7 +298,7 @@ export namespace backend {
 	        this.tileset = this.convertValues(source["tileset"], mapjson.Tileset);
 	        this.newName = source["newName"];
 	        this.newImageSubdir = source["newImageSubdir"];
-	        this.layout = this.convertValues(source["layout"], ProjectLayout);
+	        this.layout = this.convertValues(source["layout"], Layout);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -382,22 +331,6 @@ export namespace backend {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.newSource = source["newSource"];
 	        this.newImage = source["newImage"];
-	    }
-	}
-	export class Settings {
-	    language: string;
-	    dark: boolean;
-	    accent: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new Settings(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.language = source["language"];
-	        this.dark = source["dark"];
-	        this.accent = source["accent"];
 	    }
 	}
 
@@ -936,6 +869,84 @@ export namespace mapjson {
 	
 	
 	
+
+}
+
+export namespace project {
+	
+	export class Project {
+	    name: string;
+	    tilesetsDir: string;
+	    imagesDir: string;
+	    mapPath?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Project(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.tilesetsDir = source["tilesetsDir"];
+	        this.imagesDir = source["imagesDir"];
+	        this.mapPath = source["mapPath"];
+	    }
+	}
+	export class State {
+	    project: Project;
+	    path: string;
+	    rootDir: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new State(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.project = this.convertValues(source["project"], Project);
+	        this.path = source["path"];
+	        this.rootDir = source["rootDir"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
+export namespace settings {
+	
+	export class Settings {
+	    language: string;
+	    dark: boolean;
+	    accent: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Settings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.language = source["language"];
+	        this.dark = source["dark"];
+	        this.accent = source["accent"];
+	    }
+	}
 
 }
 

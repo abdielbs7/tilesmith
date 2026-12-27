@@ -1,4 +1,8 @@
-package backend
+// Package imageio lee/escribe imagenes de tileset como el resto del backend
+// las necesita: solo el tamano (sin decodificar el archivo entero) y como
+// data URL de ida y vuelta, para pasarlas al frontend o volver a guardarlas
+// en disco.
+package imageio
 
 import (
 	"encoding/base64"
@@ -11,9 +15,9 @@ import (
 	"strings"
 )
 
-// imageDimensions lee solo el encabezado de la imagen (sin decodificarla
-// entera) para obtener su ancho y alto en pixeles.
-func imageDimensions(path string) (width, height int, err error) {
+// Dimensions lee solo el encabezado de la imagen (sin decodificarla entera)
+// para obtener su ancho y alto en pixeles.
+func Dimensions(path string) (width, height int, err error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return 0, 0, err
@@ -38,9 +42,9 @@ func mimeTypeFor(path string) string {
 	}
 }
 
-// imageAsDataURL lee una imagen de disco y la devuelve como data URL
+// AsDataURL lee una imagen de disco y la devuelve como data URL
 // (data:<mime>;base64,<...>), lista para usar como src en el frontend.
-func imageAsDataURL(path string) (string, error) {
+func AsDataURL(path string) (string, error) {
 	bytes, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
@@ -49,9 +53,9 @@ func imageAsDataURL(path string) (string, error) {
 	return fmt.Sprintf("data:%s;base64,%s", mimeTypeFor(path), encoded), nil
 }
 
-// writeDataURL hace lo inverso: decodifica un data URL y escribe su
+// WriteDataURL hace lo inverso: decodifica un data URL y escribe su
 // contenido en disco.
-func writeDataURL(dataURL, destPath string) error {
+func WriteDataURL(dataURL, destPath string) error {
 	_, b64, found := strings.Cut(dataURL, ",")
 	if !found {
 		return fmt.Errorf("unexpected data URL format")
