@@ -178,8 +178,7 @@ Tiled solo por la compatibilidad de formato JSON.
 incluye tanto la funcionalidad nueva como las correcciones hechas
 sobre ella en la misma tanda.
 
-**Rama `object-tilegroup-collision` (2026-12-27, creada y subida a
-`origin`; pendiente de mezclar a `development`):** tercera y cuarta
+**Rama `object-tilegroup-collision` (2026-12-27):** tercera y cuarta
 forma de guardar colisión, además de por-tile y por-capa-de-mapa (ver
 `map-collision-editing`):
 - Colisión de mapa suelto (capa "Colisiones (mapa)"): fix a que una
