@@ -37,12 +37,29 @@ function findOrCreateTileEntryIn(tilesetIndex, localId) {
 }
 
 // pruneTileEntryIfEmptyIn borra la entrada entera si le sacaron todo lo que
-// tenia, para no dejar basura tipo {id: 5} sin nada adentro.
+// tenia, para no dejar basura tipo {id: 5} sin nada adentro. toRaw() en
+// tileset.tiles ANTES de .filter() es obligatorio, no cosmetico: .filter()
+// sobre un arreglo reactivo devuelve una copia cuyos elementos siguen siendo
+// proxies de Vue (no los objetos crudos) -- asignarla tal cual de vuelta
+// metia esos proxies escondidos DENTRO del arbol crudo (mismo problema de
+// fondo que structuredClone(toRaw(objects)) ya evita en
+// setTileCollisionObjectsIn, ver su comentario). El bug real que esto
+// causaba: al borrar la ULTIMA forma de colision de un tile (podando su
+// entrada), el borrado parecia funcionar -- splice() ya habia sacado la
+// forma y Vue repintaba bien -- pero la proxima vez que CUALQUIER
+// withUndoSnapshot clonara editor.tilesets entero (snapshotState,
+// history.js) tronaba con DataCloneError silencioso, DESPUES de mutar pero
+// ANTES de hacer push al historial y de markDirty(): el Ctrl+Z de ese
+// borrado se perdia y el documento no quedaba marcado como sucio, y de ahi
+// en mas CUALQUIER otra operacion con undo volvia a romperse igual (arbol
+// envenenado), hasta que Guardar reemplazaba editor.tilesets entero por una
+// copia nueva del backend (ver saveMapToPath, documents.js) que de
+// casualidad lo "curaba".
 function pruneTileEntryIfEmptyIn(tilesetIndex, localId) {
   const entry = findTileEntryIn(tilesetIndex, localId)
   const tileset = tilesetAt(tilesetIndex)
   if (entry && !entry.animation?.length && !entry.objectgroup?.objects?.length) {
-    tileset.tiles = tileset.tiles.filter((t) => t !== entry)
+    tileset.tiles = toRaw(tileset.tiles).filter((t) => t.id !== localId)
   }
 }
 
@@ -97,9 +114,9 @@ export function tileCollisionObjects(localId) {
 
 // setTileCollisionObjectsIn REEMPLAZA entera la lista de un tile (lo que
 // manda TileCollisionDialog.vue, que junta su propia copia en memoria y la
-// manda completa al Guardar). addCollisionShapeIn/addCollisionShapesBatch
-// (mas abajo) AGREGAN una forma sin tocar las demas -- lo que hace falta al
-// dibujar sobre el mapa, donde no existe una copia de trabajo intermedia.
+// manda completa al Guardar). addCollisionShape (mas abajo) AGREGA una forma
+// sin tocar las demas -- lo que hace falta al dibujar sobre el mapa, donde no
+// existe una copia de trabajo intermedia.
 export function setTileCollisionObjectsIn(tilesetIndex, localId, objects) {
   // El dialogo manda su propio ref reactivo (shapes.value, de
   // TileCollisionDialog.vue): toRaw()+structuredClone ANTES de que entre al
@@ -132,32 +149,15 @@ export function setTileCollisionObjects(localId, objects) {
   setTileCollisionObjectsIn(editor.activeTilesetIndex, localId, objects)
 }
 
-// rawShapeMutation agrega `shape` (ya un objeto plano, sin proxies) a la
-// lista del tile SIN su propio withUndoSnapshot -- para poder envolver
-// varios tiles de golpe en un solo paso de deshacer (ver
-// addCollisionShapesBatch, usado al partir un rectangulo grande en varios
-// tiles desde el mapa).
-function rawAddShape(tilesetIndex, localId, shape) {
-  const entry = findOrCreateTileEntryIn(tilesetIndex, localId)
-  if (!entry.objectgroup) entry.objectgroup = {type: 'objectgroup', draworder: 'index', objects: []}
-  entry.objectgroup.objects.push(structuredClone(toRaw(shape)))
-}
-
-// addCollisionShape agrega UNA forma a UN tile (herramientas point/ellipse
-// del mapa, que solo tocan el tile bajo donde arranco el gesto) -- un solo
-// paso de deshacer.
+// addCollisionShape agrega UNA forma a UN tile (herramientas point/ellipse/
+// rect del mapa, cuando la forma dibujada cae entera adentro de un solo
+// tile -- si cruza mas de uno, MapCanvas.vue la guarda como objeto de mapa
+// en vez de acá, ver collision-objects.js) -- un solo paso de deshacer.
 export function addCollisionShape(tilesetIndex, localId, shape) {
-  withUndoSnapshot(() => rawAddShape(tilesetIndex, localId, shape))
-}
-
-// addCollisionShapesBatch agrega varias formas, cada una a su propio tile
-// (herramienta rect del mapa, partida por celda -- ver collision-paint.js),
-// todas en UN solo withUndoSnapshot: un Ctrl+Z deshace el rectangulo entero,
-// no tile por tile.
-export function addCollisionShapesBatch(entries) {
-  if (!entries.length) return
   withUndoSnapshot(() => {
-    for (const {tilesetIndex, localId, shape} of entries) rawAddShape(tilesetIndex, localId, shape)
+    const entry = findOrCreateTileEntryIn(tilesetIndex, localId)
+    if (!entry.objectgroup) entry.objectgroup = {type: 'objectgroup', draworder: 'index', objects: []}
+    entry.objectgroup.objects.push(structuredClone(toRaw(shape)))
   })
 }
 

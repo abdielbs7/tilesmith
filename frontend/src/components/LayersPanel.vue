@@ -16,6 +16,7 @@ import {
   beginSnapshotEdit,
   endSnapshotEdit,
   togglePanelCollapsed,
+  COLLISION_OBJECT_TYPE,
 } from '../store/editor'
 import {strings} from '../strings'
 
@@ -102,6 +103,13 @@ const nodes = computed(() => {
                 label: objectLabel(obj),
                 icon: objectIcon(obj),
                 droppable: false,
+                // Las formas de la capa "Colisiones (mapa)" son auto-generadas
+                // (ver collision-objects.js): no tiene sentido poder
+                // arrastrarlas a otra capa o reordenarlas a mano en el
+                // arbol, asi que quedan fijas aca (PrimeVue Tree respeta
+                // draggable:false por nodo) -- se siguen pudiendo mover/
+                // redimensionar en el canvas del mapa, sin cambios ahi.
+                draggable: obj.type !== COLLISION_OBJECT_TYPE,
               }))
             : undefined,
       }))

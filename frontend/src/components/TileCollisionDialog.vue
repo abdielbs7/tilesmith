@@ -1,5 +1,5 @@
 <script setup>
-import {computed, ref, toRaw, watch} from 'vue'
+import {computed, onMounted, onUnmounted, ref, toRaw, watch} from 'vue'
 import Dialog from 'primevue/dialog'
 import Button from 'primevue/button'
 import SelectButton from 'primevue/selectbutton'
@@ -63,6 +63,7 @@ const toolOptions = computed(() => [
 const tool = ref('rect')
 
 const canvasRef = ref(null)
+const wrapRef = ref(null)
 // Copia de trabajo en pixeles del tile (sin el factor ZOOM); no toca
 // editor.mapData hasta "Save", asi que cancelar de verdad descarta todo.
 const shapes = ref([])
@@ -82,6 +83,14 @@ let dragHandle = null
 let dragOrigin = null
 let dragShapeStart = null
 const HANDLE_HIT_RADIUS = computed(() => 6 / zoom.value)
+
+// Paneo con el boton del medio, igual que en MapCanvas.vue: a zoom alto el
+// lienzo se sale facil del area visible (overflow:auto en .canvas-wrap), y
+// antes de esto la unica forma de llegar a esas partes era la scrollbar
+// nativa -- bug reportado: "si lo agarro suficiente y se sale de los bordes
+// no puedo moverme".
+let panning = false
+let panStart = {x: 0, y: 0, scrollLeft: 0, scrollTop: 0}
 
 watch(visible, (open) => {
   if (!open) return
@@ -115,11 +124,19 @@ function render() {
   if (!canvas || !tileset.value) return
   const {w, h} = tileSize.value
   if (!w || !h) return
-  canvas.width = w * zoom.value
-  canvas.height = h * zoom.value
+  // devicePixelRatio: ver el mismo comentario en TileGroupCollisionDialog.vue
+  // -- bug reportado: "al hacer zoom se despixela".
+  const dpr = window.devicePixelRatio || 1
+  const cssWidth = w * zoom.value
+  const cssHeight = h * zoom.value
+  canvas.width = Math.round(cssWidth * dpr)
+  canvas.height = Math.round(cssHeight * dpr)
+  canvas.style.width = `${cssWidth}px`
+  canvas.style.height = `${cssHeight}px`
   const ctx = canvas.getContext('2d')
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.imageSmoothingEnabled = false
-  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  ctx.clearRect(0, 0, cssWidth, cssHeight)
   if (bgImage) {
     if (isCollection.value) {
       ctx.drawImage(bgImage, 0, 0, w * zoom.value, h * zoom.value)
@@ -174,17 +191,25 @@ function drawShape(ctx, obj, selected, preview) {
 function toTilePoint(ev) {
   const canvas = canvasRef.value
   const rect = canvas.getBoundingClientRect()
-  const scaleX = canvas.width / rect.width
-  const scaleY = canvas.height / rect.height
+  const cssWidth = parseFloat(canvas.style.width) || rect.width
+  const cssHeight = parseFloat(canvas.style.height) || rect.height
+  const scaleX = cssWidth / rect.width
+  const scaleY = cssHeight / rect.height
   return {
     x: ((ev.clientX - rect.left) * scaleX) / zoom.value,
     y: ((ev.clientY - rect.top) * scaleY) / zoom.value,
   }
 }
 
-
-
 function onMouseDown(ev) {
+  if (ev.button === 1) {
+    ev.preventDefault()
+    panning = true
+    const wrap = wrapRef.value
+    panStart = {x: ev.clientX, y: ev.clientY, scrollLeft: wrap.scrollLeft, scrollTop: wrap.scrollTop}
+    wrap.style.cursor = 'grabbing'
+    return
+  }
   const {x, y} = toTilePoint(ev)
   if (tool.value === 'select') {
     const selected = selectedIndex.value !== null ? shapes.value[selectedIndex.value] : null
@@ -215,6 +240,12 @@ function onMouseDown(ev) {
 }
 
 function onMouseMove(ev) {
+  if (panning) {
+    const wrap = wrapRef.value
+    wrap.scrollLeft = panStart.scrollLeft - (ev.clientX - panStart.x)
+    wrap.scrollTop = panStart.scrollTop - (ev.clientY - panStart.y)
+    return
+  }
   if (dragMode) {
     const {x, y} = toTilePoint(ev)
     const dx = x - dragOrigin.x
@@ -242,6 +273,11 @@ function onMouseMove(ev) {
 }
 
 function onMouseUp() {
+  if (panning) {
+    panning = false
+    if (wrapRef.value) wrapRef.value.style.cursor = ''
+    return
+  }
   if (dragMode) {
     dragMode = null
     dragHandle = null
@@ -275,6 +311,11 @@ function onSave() {
   setTileCollisionObjects(localId.value, shapes.value)
   visible.value = false
 }
+
+// mouseup en window, no en el canvas: ver el mismo comentario en
+// TileGroupCollisionDialog.vue.
+onMounted(() => window.addEventListener('mouseup', onMouseUp))
+onUnmounted(() => window.removeEventListener('mouseup', onMouseUp))
 </script>
 
 <template>
@@ -300,13 +341,11 @@ function onSave() {
                   :title="strings.tileCollisionDialog.zoomIn" @click="zoomIn"/>
         </span>
       </div>
-      <div class="canvas-wrap">
+      <div class="canvas-wrap" ref="wrapRef">
         <canvas
             ref="canvasRef"
             @mousedown="onMouseDown"
             @mousemove="onMouseMove"
-            @mouseup="onMouseUp"
-            @mouseleave="onMouseUp"
         ></canvas>
       </div>
       <p v-if="!shapes.length" class="hint">{{ strings.tileCollisionDialog.noShapes }}</p>

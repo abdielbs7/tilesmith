@@ -13,6 +13,7 @@ import {
   PickMapSaveLocation,
 } from '../../../wailsjs/go/backend/App'
 import {editor, freshDocDefaults, snapshotDocFields, restoreDocFields} from './core.js'
+import {migrateLegacyTileGroupInstances} from './tile-groups.js'
 
 // addDocument guarda a un costado el documento activo (si hay uno), agrega
 // doc como documento nuevo y lo activa. Lo usan createNewMap/openMapFromDisk.
@@ -137,6 +138,7 @@ export function findOtherOpenDocumentsUsingSameTilesetFile(mapPath, source) {
 // lo hace addDocument/switchToDocument, que ademas se encargan de guardar a
 // un costado el documento activo anterior (si habia uno).
 function buildDocFromState(state, path) {
+  migrateLegacyTileGroupInstances(state.mapData, state.tilesets)
   return {
     ...freshDocDefaults(),
     mapData: state.mapData,

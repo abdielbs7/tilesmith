@@ -44,11 +44,13 @@ import {
 } from '../store/editor'
 import AddTilesetDialog from './AddTilesetDialog.vue'
 import TileCollisionDialog from './TileCollisionDialog.vue'
+import TileGroupCollisionDialog from './TileGroupCollisionDialog.vue'
 import RenameTilesetDialog from './RenameTilesetDialog.vue'
 import {strings} from '../strings'
 
 const confirm = useConfirm()
 const canvasRef = ref(null)
+const overlayCanvasRef = ref(null)
 const canvasViewportRef = ref(null)
 const showAddTilesetDialog = ref(false)
 const showCollisionDialog = ref(false)
@@ -57,6 +59,8 @@ const terrainCollapsed = ref(false)
 const animCollapsed = ref(false)
 const groupsCollapsed = ref(false)
 const groupsSectionRef = ref(null)
+const showTileGroupCollisionDialog = ref(false)
+const editingTileGroup = ref(null)
 
 const bundle = computed(() => activeTileset())
 const tileset = computed(() => bundle.value?.tileset ?? null)
@@ -173,7 +177,7 @@ function onGridMouseMove(ev) {
     col0: Math.min(dragStartCell.col, col), row0: Math.min(dragStartCell.row, row),
     col1: Math.max(dragStartCell.col, col), row1: Math.max(dragStartCell.row, row),
   }
-  draw()
+  renderOverlay()
 }
 
 function onGridMouseUp() {
@@ -197,7 +201,7 @@ function onGridMouseUp() {
     groupsCollapsed.value = false
     nextTick(() => groupsSectionRef.value?.scrollIntoView({block: 'nearest', behavior: 'smooth'}))
   }
-  draw()
+  renderOverlay()
 }
 
 function selectGroupRow(index) {
@@ -207,13 +211,18 @@ function selectGroupRow(index) {
   const col0 = group.tile % columns.value
   const row0 = Math.floor(group.tile / columns.value)
   tileRectSelection.value = {col0, row0, col1: col0 + group.width - 1, row1: row0 + group.height - 1}
-  draw()
+  renderOverlay()
 }
 
 function removeGroupRow(index) {
   removeTileGroup(index)
   tileRectSelection.value = null
-  draw()
+  renderOverlay()
+}
+
+function openTileGroupCollisionDialog(group) {
+  editingTileGroup.value = group
+  showTileGroupCollisionDialog.value = true
 }
 
 function confirmCreateGroup() {
@@ -226,7 +235,7 @@ function confirmCreateGroup() {
   addTileGroup(name, tile, width, height)
   newGroupName.value = ''
   armTileGroup(activeTileGroups().length - 1)
-  draw()
+  renderOverlay()
 }
 
 // Doble click en un tile de la grilla = ir directo al editor de colision de
@@ -423,26 +432,55 @@ function draw() {
     ctx.imageSmoothingEnabled = false
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     ctx.drawImage(img, 0, 0)
-    drawGridAndSelection(ctx)
+    renderOverlay()
   }
   img.src = bundle.value.tilesetImageDataUrl
+}
+
+// renderOverlay dibuja la grilla, el aviso de colision faltante y el
+// recuadro de seleccion en un canvas APARTE superpuesto a la imagen del
+// tileset (ver overlay-canvas en el template), no en el mismo canvas que la
+// imagen -- mismo motivo que en MapCanvas.vue (ver drawOverlayCanvas/
+// drawGridOverlay ahi): ese canvas se dibuja a la resolucion nativa de la
+// imagen y se agranda por CSS con image-rendering:pixelated, asi que un
+// trazo fino se ve despixelado/lavado en vez de nitido a cualquier zoom --
+// bug reportado: "las lineas divisorias... se despixelan un poquito",
+// tambien en el tileset. Este canvas en cambio se dibuja a su propia
+// resolucion = su tamano en pantalla (imagen x paletteZoom), con
+// antialiasing normal del navegador, asi que se ve nitido siempre; por eso
+// hay que redibujarlo cada vez que cambia paletteZoom (a diferencia de la
+// imagen de abajo, que es zoom-independiente y no necesita tocarse).
+function renderOverlay() {
+  const overlay = overlayCanvasRef.value
+  if (!overlay || !tileset.value) return
+  const zoom = editor.paletteZoom
+  const ow = Math.max(1, Math.round(tileset.value.imagewidth * zoom))
+  const oh = Math.max(1, Math.round(tileset.value.imageheight * zoom))
+  if (overlay.width !== ow) overlay.width = ow
+  if (overlay.height !== oh) overlay.height = oh
+  const ctx = overlay.getContext('2d')
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.clearRect(0, 0, overlay.width, overlay.height)
+  ctx.scale(zoom, zoom)
+  drawGridAndSelection(ctx)
 }
 
 function drawGridAndSelection(ctx) {
   const tw = tileset.value.tilewidth
   const th = tileset.value.tileheight
-  ctx.strokeStyle = 'rgba(255,255,255,0.25)'
-  ctx.lineWidth = 1
+  const zoom = editor.paletteZoom
+  ctx.strokeStyle = 'rgba(255,255,255,0.2)'
+  ctx.lineWidth = 1 / zoom
   for (let c = 0; c <= columns.value; c++) {
     ctx.beginPath()
-    ctx.moveTo(c * tw + 0.5, 0)
-    ctx.lineTo(c * tw + 0.5, ctx.canvas.height)
+    ctx.moveTo(c * tw, 0)
+    ctx.lineTo(c * tw, tileset.value.imageheight)
     ctx.stroke()
   }
   for (let r = 0; r <= rows.value; r++) {
     ctx.beginPath()
-    ctx.moveTo(0, r * th + 0.5)
-    ctx.lineTo(ctx.canvas.width, r * th + 0.5)
+    ctx.moveTo(0, r * th)
+    ctx.lineTo(tileset.value.imagewidth, r * th)
     ctx.stroke()
   }
 
@@ -479,7 +517,10 @@ function drawGridAndSelection(ctx) {
   if (tileRectSelection.value) {
     const {col0, row0, col1, row1} = tileRectSelection.value
     ctx.strokeStyle = '#5B8DEF'
-    ctx.lineWidth = 2
+    // Lo mismo que el grid de arriba: dividir por zoom para que el grosor se
+    // vea igual en pantalla a cualquier acercamiento, en vez de crecer con el
+    // zoom hasta volverse "muy grueso" (bug reportado).
+    ctx.lineWidth = 2 / zoom
     ctx.strokeRect(col0 * tw + 1, row0 * th + 1, (col1 - col0 + 1) * tw - 2, (row1 - row0 + 1) * th - 2)
     return
   }
@@ -489,7 +530,7 @@ function drawGridAndSelection(ctx) {
     const col = localId % columns.value
     const row = Math.floor(localId / columns.value)
     ctx.strokeStyle = '#5B8DEF'
-    ctx.lineWidth = 2
+    ctx.lineWidth = 2 / zoom
     ctx.strokeRect(col * tw + 1, row * th + 1, tw - 2, th - 2)
   }
 }
@@ -518,8 +559,10 @@ watch(() => bundle.value?.tilesetImageDataUrl, draw, {flush: 'post'})
 // Redibuja al volver del dialogo de colision, para que el triangulito de
 // aviso (ver drawGridAndSelection) aparezca de una sin tener que cambiar de
 // tile o de tileset primero.
-watch(selectedCollisionCount, draw)
-watch(() => editor.showCollisions, draw)
+watch(selectedCollisionCount, renderOverlay)
+watch(() => editor.showCollisions, renderOverlay)
+watch(() => editor.paletteZoom, renderOverlay)
+watch(() => editor.selectedGid, renderOverlay)
 watch(
     () => editor.activeTilesetIndex,
     () => {
@@ -580,9 +623,10 @@ watch(
               <img :src="bundle.tileImageUrls?.[String(tile.id)]" :alt="strings.tilesetPalette.tileAlt(tile.id)"/>
             </div>
           </div>
-          <div v-else class="canvas-stack">
-            <canvas ref="canvasRef" :style="displayStyle" :title="strings.tilesetPalette.gridTitle"
+          <div v-else class="canvas-stack" :style="displayStyle">
+            <canvas ref="canvasRef" class="base-canvas" :title="strings.tilesetPalette.gridTitle"
                     @mousedown="onGridMouseDown" @dblclick="onGridDoubleClick"></canvas>
+            <canvas ref="overlayCanvasRef" class="overlay-canvas"></canvas>
             <div v-if="editor.terrainEditMode && wangSet" class="terrain-overlay" :style="selectedCellStyle">
               <div class="tq" :style="{background: cornerBg(selectedCorners.tl)}" :title="strings.tilesetPalette.cornerTopLeft"
                    @click.stop="cycleTerrainCorner(selectedLocalId, WANG_TOP_LEFT)"></div>
@@ -613,6 +657,7 @@ watch(
           >
             <span class="tile-group-name">{{ group.name }}</span>
             <span class="tile-group-size">{{ group.width }}×{{ group.height }}</span>
+            <i class="pi pi-shield" :title="strings.tilesetPalette.editTileGroupCollision" @click.stop="openTileGroupCollisionDialog(group)"></i>
             <i class="pi pi-trash" :title="strings.tilesetPalette.removeTileGroup" @click.stop="removeGroupRow(i)"></i>
           </div>
           <p v-if="!activeTileGroups().length" class="hint">{{ strings.tilesetPalette.tileGroupsHint }}</p>
@@ -689,6 +734,7 @@ watch(
     </template>
     <AddTilesetDialog v-model:visible="showAddTilesetDialog"/>
     <TileCollisionDialog v-model:visible="showCollisionDialog"/>
+    <TileGroupCollisionDialog v-model:visible="showTileGroupCollisionDialog" :tileset-index="editor.activeTilesetIndex" :group="editingTileGroup"/>
     <RenameTilesetDialog
         :visible="renamingIndex !== null"
         @update:visible="(v) => { if (!v) renamingIndex = null }"
@@ -730,9 +776,18 @@ watch(
   padding: 0 0.5rem 0.5rem;
 }
 
-.palette canvas {
+.palette .base-canvas {
   image-rendering: pixelated;
   cursor: crosshair;
+}
+
+/* overlay-canvas: se dibuja a su propia resolucion (ver renderOverlay), asi
+   que NO lleva image-rendering:pixelated -- necesita el antialiasing normal
+   del navegador para que la grilla/seleccion salgan nitidas, y
+   pointer-events:none para que los clicks sigan llegando al base-canvas de
+   abajo (los handlers de mouse siguen solo ahi, sin cambios). */
+.overlay-canvas {
+  pointer-events: none;
 }
 
 /* Fija (sticky) en vez de scrollear junto con la galeria/grilla de abajo:
@@ -910,6 +965,13 @@ watch(
 .canvas-stack {
   position: relative;
   display: inline-block;
+}
+
+.canvas-stack canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
 .terrain-overlay {

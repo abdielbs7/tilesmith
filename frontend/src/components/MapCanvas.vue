@@ -1,6 +1,7 @@
 <script setup>
 import {computed, nextTick, onMounted, onUnmounted, ref, watch} from 'vue'
 import ContextMenu from 'primevue/contextmenu'
+import {drawOriented} from '../lib/canvasOrient.js'
 import {
   editor,
   activeLayer,
@@ -42,9 +43,15 @@ import {
   TILE_GROUP_OBJECT_TYPE,
   tileCollisionObjectsIn,
   addCollisionShape,
-  addCollisionShapesBatch,
   updateCollisionShape,
   removeCollisionShape,
+  mapCollisionObjects,
+  addMapCollisionObject,
+  updateMapCollisionObject,
+  COLLISION_OBJECT_TYPE,
+  objectCollisionShapes,
+  tileGroupCollisionShapes,
+  resolveTileGroupForInstance,
 } from '../store/editor'
 import {handlePositions, hitTestHandle, applyResize, hitTestShapeList} from '../lib/collisionShapeGeometry.js'
 import {strings} from '../strings'
@@ -126,6 +133,7 @@ let offsetStart = {x: 0, y: 0, layerX: 0, layerY: 0}
 // activa (editor.layerOffsetMode), igual que ya hacen esos dos.
 let drawingCollisionShape = null // {tool, startX, startY, curX, curY} mientras se arrastra un rect/elipse nuevo
 let collisionDragMode = null // null | 'move' | 'resize'
+let collisionDragTarget = null // null | 'tile' | 'map' -- que funcion de store usar al soltar (ver onCollisionMouseMove)
 let collisionDragHandle = null
 let collisionDragOrigin = null
 let collisionDragShapeStart = null
@@ -199,32 +207,6 @@ function ensureAnimationLoop() {
   }
 }
 
-// drawOriented dibuja una imagen (o una porcion de ella, segun que haga
-// drawFn) centrada en (cx, cy) con tamano final (w, h), aplicando el volteo
-// horizontal/vertical/diagonal de un gid -- misma formula que
-// maprenderer.cpp del Tiled real. El orden de llamadas aca abajo (scale
-// antes que rotate en el codigo) fue verificado a mano con un caso
-// concreto (D=1,H=0,V=0 tiene que mandar la esquina superior-izquierda a la
-// inferior-derecha): la transformacion llamada mas tarde es la que el canvas
-// le aplica PRIMERO al punto dibujado, asi que para lograr "rotar primero,
-// escalar despues" el scale() tiene que ir antes que el rotate() en el codigo.
-function drawOriented(ctx, drawFn, cx, cy, w, h, flipH, flipV, flipD) {
-  if (!flipH && !flipV && !flipD) {
-    drawFn(cx - w / 2, cy - h / 2, w, h)
-    return
-  }
-  ctx.save()
-  ctx.translate(cx, cy)
-  if (flipD) {
-    ctx.scale(flipV ? -1 : 1, flipH ? 1 : -1)
-    ctx.rotate(Math.PI / 2)
-  } else {
-    ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1)
-  }
-  drawFn(-w / 2, -h / 2, w, h)
-  ctx.restore()
-}
-
 function animatedLocalId(tileset, localId, elapsedMs) {
   const frames = tileset.tiles?.find((t) => t.id === localId)?.animation
   if (!frames?.length) return localId
@@ -296,6 +278,50 @@ function drawTileLayer(ctx, layer, tw, th, elapsedMs) {
   }
 }
 
+// drawPassiveCollisionShapeAt dibuja UNA forma de colision (punto/elipse/
+// rectangulo) en su estilo pasivo (rojo, sin manijas) en (x,y) absoluto de
+// mapa mas el offset propio de la forma -- compartido entre el recorrido por
+// tile de drawCollisionOverlay (drawOriented le pasa el origen ya rotado/
+// espejado de cada celda) y los objetos de colision de mapa (mismo
+// drawCollisionOverlay, mas abajo: sin rotacion/espejo, origen fijo en 0,0
+// porque esos objetos ya guardan posicion absoluta -- ver collision-objects.js).
+function drawPassiveCollisionShapeAt(ctx, shape, x, y, haloWidth, lineWidth) {
+  if (shape.point) {
+    // Punto = un circulo relleno con un anillo negro alrededor (no solo un
+    // trazo fino): se nota igual sobre fondos claros u oscuros, y no
+    // desaparece al achicarse con el zoom.
+    ctx.beginPath()
+    ctx.arc(x + shape.x, y + shape.y, 5 / editor.zoom, 0, Math.PI * 2)
+    ctx.fillStyle = 'rgba(0,0,0,0.85)'
+    ctx.fill()
+    ctx.beginPath()
+    ctx.arc(x + shape.x, y + shape.y, 2.5 / editor.zoom, 0, Math.PI * 2)
+    ctx.fillStyle = 'rgba(255,70,70,1)'
+    ctx.fill()
+  } else if (shape.ellipse) {
+    ctx.beginPath()
+    ctx.ellipse(x + shape.x + shape.width / 2, y + shape.y + shape.height / 2,
+        Math.abs(shape.width) / 2, Math.abs(shape.height) / 2, 0, 0, Math.PI * 2)
+    ctx.fillStyle = 'rgba(255,70,70,0.4)'
+    ctx.fill()
+    ctx.lineWidth = haloWidth
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)'
+    ctx.stroke()
+    ctx.lineWidth = lineWidth
+    ctx.strokeStyle = 'rgba(255,70,70,1)'
+    ctx.stroke()
+  } else {
+    ctx.fillStyle = 'rgba(255,70,70,0.4)'
+    ctx.fillRect(x + shape.x, y + shape.y, shape.width, shape.height)
+    ctx.lineWidth = haloWidth
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)'
+    ctx.strokeRect(x + shape.x, y + shape.y, shape.width, shape.height)
+    ctx.lineWidth = lineWidth
+    ctx.strokeStyle = 'rgba(255,70,70,1)'
+    ctx.strokeRect(x + shape.x, y + shape.y, shape.width, shape.height)
+  }
+}
+
 // drawCollisionOverlay dibuja, solo si editor.showCollisions esta activo, un
 // rectangulo/elipse/punto semitransparente sobre cada celda cuyo tile tiene
 // forma(s) de colision guardada(s) (ver TileCollisionDialog.vue) -- pedido
@@ -310,9 +336,7 @@ function drawTileLayer(ctx, layer, tw, th, elapsedMs) {
 function drawCollisionOverlay(ctx, tw, th, map) {
   // Ancho/radio en unidades de canvas RAW; el canvas se escala por CSS en
   // editor.zoom (ver displayStyle), asi que dividir por el zoom mantiene un
-  // grosor constante en pantalla sin importar cuanto se acerque el mapa. El
-  // halo negro detras de la linea de color (ver dibujo de cada forma, abajo)
-  // asegura contraste incluso sobre tiles de colores parecidos al rojo.
+  // grosor constante en pantalla sin importar cuanto se acerque el mapa.
   const haloWidth = 3 / editor.zoom
   const lineWidth = 1.5 / editor.zoom
   ctx.fillStyle = 'rgba(255,70,70,0.4)'
@@ -358,48 +382,41 @@ function drawCollisionOverlay(ctx, tw, th, map) {
         for (const shape of shapes) {
           drawOriented(
               ctx,
-              (x, y) => {
-                if (shape.point) {
-                  // Punto = un circulo relleno con un anillo negro alrededor
-                  // (no solo un trazo fino): se nota igual sobre fondos
-                  // claros u oscuros, y no desaparece al achicarse con el zoom.
-                  ctx.beginPath()
-                  ctx.arc(x + shape.x, y + shape.y, 5 / editor.zoom, 0, Math.PI * 2)
-                  ctx.fillStyle = 'rgba(0,0,0,0.85)'
-                  ctx.fill()
-                  ctx.beginPath()
-                  ctx.arc(x + shape.x, y + shape.y, 2.5 / editor.zoom, 0, Math.PI * 2)
-                  ctx.fillStyle = 'rgba(255,70,70,1)'
-                  ctx.fill()
-                } else if (shape.ellipse) {
-                  ctx.beginPath()
-                  ctx.ellipse(x + shape.x + shape.width / 2, y + shape.y + shape.height / 2,
-                      Math.abs(shape.width) / 2, Math.abs(shape.height) / 2, 0, 0, Math.PI * 2)
-                  ctx.fillStyle = 'rgba(255,70,70,0.4)'
-                  ctx.fill()
-                  ctx.lineWidth = haloWidth
-                  ctx.strokeStyle = 'rgba(0,0,0,0.85)'
-                  ctx.stroke()
-                  ctx.lineWidth = lineWidth
-                  ctx.strokeStyle = 'rgba(255,70,70,1)'
-                  ctx.stroke()
-                } else {
-                  ctx.fillStyle = 'rgba(255,70,70,0.4)'
-                  ctx.fillRect(x + shape.x, y + shape.y, shape.width, shape.height)
-                  ctx.lineWidth = haloWidth
-                  ctx.strokeStyle = 'rgba(0,0,0,0.85)'
-                  ctx.strokeRect(x + shape.x, y + shape.y, shape.width, shape.height)
-                  ctx.lineWidth = lineWidth
-                  ctx.strokeStyle = 'rgba(255,70,70,1)'
-                  ctx.strokeRect(x + shape.x, y + shape.y, shape.width, shape.height)
-                }
-              },
+              (x, y) => drawPassiveCollisionShapeAt(ctx, shape, x, y, haloWidth, lineWidth),
               cx, cy, boxW, boxH, flipH, flipV, flipD,
           )
         }
       }
     }
     ctx.restore()
+  })
+  // Objetos de colision de MAPA (collision-objects.js): posicion absoluta,
+  // no atada a ninguna celda/tile -- ver comentario grande de
+  // commitCollisionRect/commitCollisionEllipse mas abajo sobre por que
+  // existen.
+  for (const obj of mapCollisionObjects()) {
+    drawPassiveCollisionShapeAt(ctx, obj, 0, 0, haloWidth, lineWidth)
+  }
+  // Colision atada a un OBJETO cualquiera (object-collision.js): una
+  // propiedad "collision" en el objeto mismo, con formas relativas a su
+  // propio x/y -- a diferencia de lo de arriba, esto se edita solo por
+  // dialogo (ObjectCollisionDialog.vue, boton en PropertiesPanel.vue), nunca
+  // arrastrando aca: por eso solo se dibuja (pasivo), sin pasar por
+  // hitTestCollisionShape/onCollisionMouseDown. Un objeto de un grupo de
+  // tiles estampado (TILE_GROUP_OBJECT_TYPE) NO usa esto: su colision sale
+  // de la PLANTILLA del grupo (tileset.tilegroups[].collision, referencia
+  // viva -- ver tile-groups.js), no de su propia propiedad "collision".
+  map.layers.forEach((layer) => {
+    if (!layer.visible || layer.type !== 'objectgroup') return
+    for (const obj of (layer.objects || [])) {
+      const objShapes = obj.type === TILE_GROUP_OBJECT_TYPE
+          ? tileGroupCollisionShapes(resolveTileGroupForInstance(obj)?.group)
+          : objectCollisionShapes(obj)
+      if (!objShapes.length) continue
+      for (const shape of objShapes) {
+        drawPassiveCollisionShapeAt(ctx, shape, obj.x + (layer.x || 0), obj.y + (layer.y || 0), haloWidth, lineWidth)
+      }
+    }
   })
 }
 
@@ -592,6 +609,10 @@ function drawCollisionSelectionAndPreview(ctx) {
       }
     }
   }
+  if (editor.selectedMapCollisionIndex !== null) {
+    const shape = mapCollisionObjects()[editor.selectedMapCollisionIndex]
+    if (shape) drawCollisionShapeAt(ctx, shape, 0, 0, true, false)
+  }
   if (drawingCollisionShape) {
     const {tool, startX, startY, curX, curY} = drawingCollisionShape
     const preview = {
@@ -605,25 +626,18 @@ function drawCollisionSelectionAndPreview(ctx) {
   }
 }
 
-// commitCollisionRect parte el rectangulo dibujado en un pedazo por cada
-// celda no vacia de la capa activa que toque -- la colision vive en el tile,
-// no en la celda (ver comentario grande de drawingCollisionShape arriba), asi
-// que un rectangulo que cruza 6 celdas con tiles distintos termina siendo 6
-// formas nuevas, una por tile, cada una recortada a lo que le toco. Si el
-// mismo tile se repite bajo el rectangulo (ej. un piso parejo), solo la
-// PRIMERA celda encontrada (orden fila por fila) le agrega una forma -- evita
-// pisar/duplicar la forma de ese tile varias veces en un solo gesto; si el
-// recorte de esa primera celda no es el que se queria para ese tile en
-// particular, se sigue ajustando con el dialogo (zoom incluido). Todo el lote
-// entra en un solo paso de deshacer (addCollisionShapesBatch).
-function commitCollisionRect(rectX, rectY, rectW, rectH) {
+// touchedTiles recorre las celdas no vacias de la capa activa que el
+// rectangulo (rectX,rectY,rectW,rectH) toca, en coordenadas de mapa, y
+// devuelve una entrada por cada tile DISTINTO (tilesetIndex+localId) que
+// aparece ahi -- lo comparten commitCollisionRect y commitCollisionEllipse.
+function touchedTiles(rectX, rectY, rectW, rectH) {
   const map = editor.mapData
   const col0 = Math.max(0, Math.floor(rectX / map.tilewidth))
   const col1 = Math.min(map.width - 1, Math.floor((rectX + rectW - 0.001) / map.tilewidth))
   const row0 = Math.max(0, Math.floor(rectY / map.tileheight))
   const row1 = Math.min(map.height - 1, Math.floor((rectY + rectH - 0.001) / map.tileheight))
   const seen = new Set()
-  const entries = []
+  const tiles = []
   for (let row = row0; row <= row1; row++) {
     for (let col = col0; col <= col1; col++) {
       const tile = tileAtCell(col, row)
@@ -631,37 +645,56 @@ function commitCollisionRect(rectX, rectY, rectW, rectH) {
       const key = `${tile.tilesetIndex}:${tile.localId}`
       if (seen.has(key)) continue
       seen.add(key)
-      const cellX0 = tile.cellX
-      const cellY0 = tile.cellY
-      const cellX1 = cellX0 + map.tilewidth
-      const cellY1 = cellY0 + map.tileheight
-      const ix0 = Math.max(rectX, cellX0)
-      const iy0 = Math.max(rectY, cellY0)
-      const ix1 = Math.min(rectX + rectW, cellX1)
-      const iy1 = Math.min(rectY + rectH, cellY1)
-      if (ix1 <= ix0 || iy1 <= iy0) continue
-      entries.push({
-        tilesetIndex: tile.tilesetIndex,
-        localId: tile.localId,
-        shape: {x: ix0 - cellX0, y: iy0 - cellY0, width: ix1 - ix0, height: iy1 - iy0},
-      })
+      tiles.push(tile)
     }
   }
-  addCollisionShapesBatch(entries)
+  return tiles
 }
 
-// commitCollisionEllipse, a diferencia de rect, NO se parte: recortar una
-// elipse a un pedazo de celda deja de ser una elipse en el formato de Tiled,
-// asi que se asigna entera al unico tile bajo el punto donde arranco el
-// gesto (el mousedown) -- igual que ya hace TileCollisionDialog.vue, que de
-// hecho solo deja ver/tocar un tile a la vez.
-function commitCollisionEllipse(startX, startY, rectX, rectY, rectW, rectH) {
-  const {col, row} = cellAtPoint(startX, startY)
-  const tile = tileAtCell(col, row)
-  if (!tile) return
-  addCollisionShape(tile.tilesetIndex, tile.localId, {
-    x: rectX - tile.cellX, y: rectY - tile.cellY, width: rectW, height: rectH, ellipse: true,
-  })
+// commitCollisionRect/commitCollisionEllipse: si el rectangulo/ovalo
+// dibujado cae ENTERO adentro de un solo tile, se guarda como una forma mas
+// de ESE tile (como siempre, compartida por todas sus apariciones en el
+// mapa -- tiene sentido ahi porque la forma es parte del dibujo propio de
+// ese tile puntual). Si cruza mas de un tile, en cambio, es un objeto
+// fisico del mapa (un tronco cortado de 4x4, una pared larga, etc.), no una
+// propiedad de ningun tile en particular: se guarda UNA sola vez como
+// objeto de mapa (collision-objects.js, posicion absoluta), no repetido por
+// tile. Guardarlo partido/repetido en cada tile que toca (lo que se probo
+// primero) resulto ser un bug real, no solo una incomodidad: cualquier OTRO
+// lugar del mapa que reuse esos mismos tiles -- algo normal, es la gracia de
+// un tileset -- termina heredando un pedazo de una forma que no le
+// corresponde (reportado con video: un ovalo dibujado sobre un tronco
+// aparecia tambien, partido, en cada copa de arbol del mapa que compartia
+// tile con el, ademas de ser una pesadilla de ajustar despues en varios
+// tiles sueltos).
+function commitCollisionRect(rectX, rectY, rectW, rectH) {
+  const tiles = touchedTiles(rectX, rectY, rectW, rectH)
+  if (!tiles.length) return
+  if (tiles.length === 1) {
+    const map = editor.mapData
+    const tile = tiles[0]
+    const cellX1 = tile.cellX + map.tilewidth
+    const cellY1 = tile.cellY + map.tileheight
+    const ix0 = Math.max(rectX, tile.cellX)
+    const iy0 = Math.max(rectY, tile.cellY)
+    const ix1 = Math.min(rectX + rectW, cellX1)
+    const iy1 = Math.min(rectY + rectH, cellY1)
+    if (ix1 <= ix0 || iy1 <= iy0) return
+    addCollisionShape(tile.tilesetIndex, tile.localId, {x: ix0 - tile.cellX, y: iy0 - tile.cellY, width: ix1 - ix0, height: iy1 - iy0})
+    return
+  }
+  addMapCollisionObject({x: rectX, y: rectY, width: rectW, height: rectH})
+}
+
+function commitCollisionEllipse(rectX, rectY, rectW, rectH) {
+  const tiles = touchedTiles(rectX, rectY, rectW, rectH)
+  if (!tiles.length) return
+  if (tiles.length === 1) {
+    const tile = tiles[0]
+    addCollisionShape(tile.tilesetIndex, tile.localId, {x: rectX - tile.cellX, y: rectY - tile.cellY, width: rectW, height: rectH, ellipse: true})
+    return
+  }
+  addMapCollisionObject({x: rectX, y: rectY, width: rectW, height: rectH, ellipse: true})
 }
 
 // onCollisionMouseDown no depende de la capa activa -- tileAtCell/
@@ -672,13 +705,32 @@ function onCollisionMouseDown(ev) {
   const {x, y} = pixelCoordsAt(ev)
 
   if (editor.collisionTool === 'select') {
-    const selected = editor.selectedCollisionShape
-    if (selected) {
+    // Manija de redimensionar de lo que ya este seleccionado (si lo hay),
+    // antes que nada: un objeto de mapa y una forma de tile nunca estan
+    // seleccionados a la vez (ver selectedMapCollisionIndex/
+    // selectedCollisionShape en core.js).
+    if (editor.selectedMapCollisionIndex !== null) {
+      const shape = mapCollisionObjects()[editor.selectedMapCollisionIndex]
+      if (shape && !shape.point) {
+        const handle = hitTestHandle(shape, x, y, COLLISION_HANDLE_HIT_RADIUS)
+        if (handle) {
+          collisionDragMode = 'resize'
+          collisionDragTarget = 'map'
+          collisionDragHandle = handle
+          collisionDragOrigin = {x, y}
+          collisionDragShapeStart = {...shape}
+          beginSnapshotEdit()
+          return
+        }
+      }
+    } else if (editor.selectedCollisionShape) {
+      const selected = editor.selectedCollisionShape
       const shape = tileCollisionObjectsIn(selected.tilesetIndex, selected.localId)[selected.shapeIndex]
       if (shape && !shape.point) {
         const handle = findCollisionHandleHit(selected, shape, x, y)
         if (handle) {
           collisionDragMode = 'resize'
+          collisionDragTarget = 'tile'
           collisionDragHandle = handle
           collisionDragOrigin = {x, y}
           collisionDragShapeStart = {...shape}
@@ -687,11 +739,31 @@ function onCollisionMouseDown(ev) {
         }
       }
     }
+
+    // Nada que redimensionar: elegir que hay bajo el click. Los objetos de
+    // colision de MAPA se revisan primero -- se dibujan encima de los de
+    // tile en el overlay pasivo (ver drawCollisionOverlay), asi que ganan si
+    // se superponen.
+    const mapIdx = hitTestShapeList(mapCollisionObjects(), x, y, COLLISION_POINT_HIT_RADIUS)
+    if (mapIdx !== -1) {
+      editor.selectedMapCollisionIndex = mapIdx
+      editor.selectedCollisionShape = null
+      collisionDragMode = 'move'
+      collisionDragTarget = 'map'
+      collisionDragOrigin = {x, y}
+      collisionDragShapeStart = {...mapCollisionObjects()[mapIdx]}
+      beginSnapshotEdit()
+      draw()
+      return
+    }
+
     const hit = hitTestCollisionShape(x, y)
     editor.selectedCollisionShape = hit
+    editor.selectedMapCollisionIndex = null
     if (hit) {
       const shape = tileCollisionObjectsIn(hit.tilesetIndex, hit.localId)[hit.shapeIndex]
       collisionDragMode = 'move'
+      collisionDragTarget = 'tile'
       collisionDragOrigin = {x, y}
       collisionDragShapeStart = {...shape}
       beginSnapshotEdit()
@@ -718,16 +790,29 @@ function onCollisionMouseMove(ev) {
     const {x, y} = pixelCoordsAt(ev)
     const dx = x - collisionDragOrigin.x
     const dy = y - collisionDragOrigin.y
-    const {tilesetIndex, localId, shapeIndex} = editor.selectedCollisionShape
-    if (collisionDragMode === 'move') {
-      updateCollisionShape(tilesetIndex, localId, shapeIndex, {
-        x: collisionDragShapeStart.x + dx,
-        y: collisionDragShapeStart.y + dy,
-      })
+    if (collisionDragTarget === 'map') {
+      if (collisionDragMode === 'move') {
+        updateMapCollisionObject(editor.selectedMapCollisionIndex, {
+          x: collisionDragShapeStart.x + dx,
+          y: collisionDragShapeStart.y + dy,
+        })
+      } else {
+        const patch = {x: 0, y: 0, width: 0, height: 0}
+        applyResize(patch, collisionDragShapeStart, collisionDragHandle, dx, dy)
+        updateMapCollisionObject(editor.selectedMapCollisionIndex, patch)
+      }
     } else {
-      const patch = {x: 0, y: 0, width: 0, height: 0}
-      applyResize(patch, collisionDragShapeStart, collisionDragHandle, dx, dy)
-      updateCollisionShape(tilesetIndex, localId, shapeIndex, patch)
+      const {tilesetIndex, localId, shapeIndex} = editor.selectedCollisionShape
+      if (collisionDragMode === 'move') {
+        updateCollisionShape(tilesetIndex, localId, shapeIndex, {
+          x: collisionDragShapeStart.x + dx,
+          y: collisionDragShapeStart.y + dy,
+        })
+      } else {
+        const patch = {x: 0, y: 0, width: 0, height: 0}
+        applyResize(patch, collisionDragShapeStart, collisionDragHandle, dx, dy)
+        updateCollisionShape(tilesetIndex, localId, shapeIndex, patch)
+      }
     }
     draw()
     return
@@ -743,6 +828,7 @@ function onCollisionMouseMove(ev) {
 function onCollisionMouseUp() {
   if (collisionDragMode) {
     collisionDragMode = null
+    collisionDragTarget = null
     collisionDragHandle = null
     collisionDragOrigin = null
     collisionDragShapeStart = null
@@ -758,31 +844,88 @@ function onCollisionMouseUp() {
   const rectH = Math.abs(curY - startY)
   if (rectW >= 1 && rectH >= 1) {
     if (tool === 'rect') commitCollisionRect(rectX, rectY, rectW, rectH)
-    else if (tool === 'ellipse') commitCollisionEllipse(startX, startY, rectX, rectY, rectW, rectH)
+    else if (tool === 'ellipse') commitCollisionEllipse(rectX, rectY, rectW, rectH)
   }
   draw()
 }
 
-function drawShape(ctx, obj, strokeStyle, fillStyle) {
-  ctx.lineWidth = 2
-  ctx.strokeStyle = strokeStyle
-  ctx.fillStyle = fillStyle
+// drawObjectShapeAt dibuja un objeto suelto sin gid ni texto (rect/elipse/
+// punto) en el canvas de OVERLAY, con el mismo truco de halo negro + linea
+// de color a grosor constante en pantalla que ya usa drawCollisionShapeAt --
+// mismo motivo (ver el comentario grande de drawOverlayCanvas): un trazo
+// fino de estos en el canvas de pixel art, escalado con
+// image-rendering:pixelated, se ve despixelado/lavado en vez de nitido.
+// Color aparte (azul/ambar) en vez del rojo/amarillo de colision, para no
+// confundir los dos tipos de forma cuando se ven a la vez.
+function drawObjectShapeAt(ctx, obj, selected) {
+  const haloWidth = (selected ? 4 : 3.5) / editor.zoom
+  const lineWidth = (selected ? 2.5 : 2) / editor.zoom
+  const color = selected ? '#FFD166' : '#5B8DEF'
+  const fill = selected ? 'rgba(255,209,102,0.25)' : 'rgba(91,141,239,0.2)'
   if (!obj.width && !obj.height) {
+    const outerR = (selected ? 7 : 6) / editor.zoom
     ctx.beginPath()
-    ctx.arc(obj.x, obj.y, 5, 0, Math.PI * 2)
+    ctx.arc(obj.x, obj.y, outerR, 0, Math.PI * 2)
+    ctx.fillStyle = 'rgba(0,0,0,0.85)'
     ctx.fill()
-    ctx.stroke()
+    ctx.beginPath()
+    ctx.arc(obj.x, obj.y, outerR * 0.55, 0, Math.PI * 2)
+    ctx.fillStyle = color
+    ctx.fill()
     return
   }
   if (obj.ellipse) {
     ctx.beginPath()
     ctx.ellipse(obj.x + obj.width / 2, obj.y + obj.height / 2, Math.abs(obj.width) / 2, Math.abs(obj.height) / 2, 0, 0, Math.PI * 2)
+    ctx.fillStyle = fill
     ctx.fill()
+    ctx.lineWidth = haloWidth
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)'
+    ctx.stroke()
+    ctx.lineWidth = lineWidth
+    ctx.strokeStyle = color
     ctx.stroke()
     return
   }
+  ctx.fillStyle = fill
   ctx.fillRect(obj.x, obj.y, obj.width, obj.height)
+  ctx.lineWidth = haloWidth
+  ctx.strokeStyle = 'rgba(0,0,0,0.85)'
   ctx.strokeRect(obj.x, obj.y, obj.width, obj.height)
+  ctx.lineWidth = lineWidth
+  ctx.strokeStyle = color
+  ctx.strokeRect(obj.x, obj.y, obj.width, obj.height)
+}
+
+// drawObjectShapesOverlay dibuja, en el canvas de overlay, todos los objetos
+// sueltos sin gid ni texto de las capas de objetos visibles (resaltando el
+// seleccionado) y la previsualizacion en vivo mientras se arrastra uno nuevo
+// (drawingObject) -- ver drawObjectShapeAt arriba para el motivo. A
+// diferencia del overlay de colision, esto se dibuja SIEMPRE (no solo con
+// editor.showCollisions prendido): los objetos sueltos son parte normal del
+// mapa, no una ayuda opcional.
+function drawObjectShapesOverlay(octx, map) {
+  map.layers.forEach((layer, layerIndex) => {
+    if (!layer.visible || layer.type !== 'objectgroup') return
+    const isActive = layerIndex === editor.activeLayerIndex
+    octx.save()
+    octx.translate(layer.x || 0, layer.y || 0)
+    for (const [objIndex, obj] of (layer.objects || []).entries()) {
+      if (obj.gid || obj.text || obj.type === COLLISION_OBJECT_TYPE) continue
+      drawObjectShapeAt(octx, obj, isActive && objIndex === editor.selectedObjectIndex)
+    }
+    octx.restore()
+  })
+  if (drawingObject) {
+    const {tool, startX, startY, curX, curY} = drawingObject
+    drawObjectShapeAt(octx, {
+      x: Math.min(startX, curX),
+      y: Math.min(startY, curY),
+      width: Math.abs(curX - startX),
+      height: Math.abs(curY - startY),
+      ellipse: tool === 'ellipse',
+    }, false)
+  }
 }
 
 // drawTileObject dibuja un objeto con gid (una imagen de tile puesta libre,
@@ -833,27 +976,25 @@ function drawTextObject(ctx, obj) {
   ctx.fillText(text.text || '', obj.x, obj.y)
 }
 
-function drawObjectLayer(ctx, layer, layerIndex) {
-  const isActive = layerIndex === editor.activeLayerIndex
-  for (const [objIndex, obj] of (layer.objects || []).entries()) {
-    if (obj.gid) {
-      drawTileObject(ctx, obj)
-      continue
-    }
-    if (obj.text) {
-      drawTextObject(ctx, obj)
-      continue
-    }
-    const selected = isActive && objIndex === editor.selectedObjectIndex
-    const stroke = selected ? '#FFD166' : 'rgba(255,107,107,0.9)'
-    const fill = selected ? 'rgba(255,209,102,0.25)' : 'rgba(255,107,107,0.2)'
-    drawShape(ctx, obj, stroke, fill)
+// drawObjectLayer dibuja, en el canvas de pixel art, solo los objetos con
+// imagen propia (gid) o texto -- los que de verdad necesitan
+// image-rendering:pixelated o texto con antialiasing normal. Los objetos
+// sueltos sin gid ni texto (rect/elipse/punto) se dibujan aparte, en el
+// canvas de overlay (ver drawObjectShapesOverlay), para que salgan nitidos
+// en vez de despixelados.
+function drawObjectLayer(ctx, layer) {
+  for (const obj of (layer.objects || [])) {
+    if (obj.gid) drawTileObject(ctx, obj)
+    else if (obj.text) drawTextObject(ctx, obj)
   }
 }
 
-// drawCollisionLayer dibuja el overlay/seleccion/preview de colision en un
-// <canvas> APARTE, superpuesto al del pixel art (ver overlay-canvas en el
-// template), en vez de en el mismo canvas que las celdas. Motivo: ese canvas
+// drawOverlayCanvas dibuja, en un <canvas> APARTE superpuesto al del pixel
+// art (ver overlay-canvas en el template), dos cosas: los objetos sueltos
+// (siempre) y el overlay/seleccion/preview de colision (solo con
+// editor.showCollisions prendido) -- ver drawObjectShapesOverlay y
+// drawCollisionOverlay. En vez de en el mismo canvas que las celdas, porque
+// ese canvas
 // se dibuja a resolucion "cruda" (1 pixel de mapa = 1 pixel de canvas) y
 // despues se agranda por CSS con image-rendering:pixelated para que el pixel
 // art se vea nitido a cualquier zoom -- pero un trazo fino (menos de 1 pixel
@@ -868,7 +1009,35 @@ function drawObjectLayer(ctx, layer, layerIndex) {
 // ctx.scale(editor.zoom, editor.zoom) hace que drawCollisionOverlay/
 // drawCollisionSelectionAndPreview sigan trabajando en pixeles de MAPA sin
 // cambios, igual que si dibujaran en el canvas de pixel art.
-function drawCollisionLayer(map, tw, th) {
+// drawGridOverlay dibuja las lineas que separan cada celda del mapa en el
+// canvas de overlay, no en el de pixel art -- mismo motivo que los objetos
+// sueltos y la colision (ver el comentario grande de arriba): un trazo fino
+// se antialiasea a un gris diluido antes del agrandado "pixelated", que lo
+// deja como una franja despixelada/lavada en vez de una linea nitida a
+// cualquier zoom (bug reportado: "las lineas divisorias de los tiles en el
+// mapa como que se despixelan un poquito"). lineWidth se divide por el zoom
+// por la misma razon que en drawCollisionOverlay: para que se vea igual de
+// fina en pantalla sin importar cuanto se acerque.
+function drawGridOverlay(ctx, tw, th, map) {
+  ctx.strokeStyle = 'rgba(255,255,255,0.2)'
+  ctx.lineWidth = 1 / editor.zoom
+  const w = map.width * tw
+  const h = map.height * th
+  for (let c = 0; c <= map.width; c++) {
+    ctx.beginPath()
+    ctx.moveTo(c * tw, 0)
+    ctx.lineTo(c * tw, h)
+    ctx.stroke()
+  }
+  for (let r = 0; r <= map.height; r++) {
+    ctx.beginPath()
+    ctx.moveTo(0, r * th)
+    ctx.lineTo(w, r * th)
+    ctx.stroke()
+  }
+}
+
+function drawOverlayCanvas(map, tw, th) {
   const overlayCanvas = overlayCanvasRef.value
   if (!overlayCanvas) return
   const zoom = editor.zoom
@@ -879,8 +1048,10 @@ function drawCollisionLayer(map, tw, th) {
   const octx = overlayCanvas.getContext('2d')
   octx.setTransform(1, 0, 0, 1, 0, 0)
   octx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height)
-  if (!editor.showCollisions) return
   octx.scale(zoom, zoom)
+  drawGridOverlay(octx, tw, th, map)
+  drawObjectShapesOverlay(octx, map)
+  if (!editor.showCollisions) return
   drawCollisionOverlay(octx, tw, th, map)
   drawCollisionSelectionAndPreview(octx)
 }
@@ -904,38 +1075,12 @@ function draw(elapsedMs = 0) {
     if (!layer.visible) return
     ctx.save()
     ctx.translate(layer.x || 0, layer.y || 0)
-    if (layer.type === 'objectgroup') drawObjectLayer(ctx, layer, layerIndex)
+    if (layer.type === 'objectgroup') drawObjectLayer(ctx, layer)
     else drawTileLayer(ctx, layer, tw, th, elapsedMs)
     ctx.restore()
   })
 
-  ctx.strokeStyle = 'rgba(255,255,255,0.08)'
-  ctx.lineWidth = 1
-  for (let c = 0; c <= map.width; c++) {
-    ctx.beginPath()
-    ctx.moveTo(c * tw + 0.5, 0)
-    ctx.lineTo(c * tw + 0.5, canvas.height)
-    ctx.stroke()
-  }
-  for (let r = 0; r <= map.height; r++) {
-    ctx.beginPath()
-    ctx.moveTo(0, r * th + 0.5)
-    ctx.lineTo(canvas.width, r * th + 0.5)
-    ctx.stroke()
-  }
-
-  drawCollisionLayer(map, tw, th)
-
-  if (drawingObject) {
-    const {tool, startX, startY, curX, curY} = drawingObject
-    drawShape(ctx, {
-      x: Math.min(startX, curX),
-      y: Math.min(startY, curY),
-      width: Math.abs(curX - startX),
-      height: Math.abs(curY - startY),
-      ellipse: tool === 'ellipse',
-    }, 'rgba(91,141,239,0.9)', 'rgba(91,141,239,0.25)')
-  }
+  drawOverlayCanvas(map, tw, th)
 
   if (draggingCellRect) {
     const {startCol, startRow, curCol, curRow} = draggingCellRect
@@ -1367,7 +1512,7 @@ watch(() => editor.selectedObjectIndex, draw)
 watch(() => editor.selection, draw)
 // El zoom no redibuja el pixel art (es puro CSS, ver displayStyle), pero el
 // canvas de overlay de colision SI depende de el (su propia resolucion es
-// mapa x zoom, ver drawCollisionLayer) y sin ningun tile animado en el mapa
+// mapa x zoom, ver drawOverlayCanvas) y sin ningun tile animado en el mapa
 // nada mas dispara un redibujado (ensureAnimationLoop solo corre con
 // animaciones) -- sin este draw() de aca, cambiar el zoom en un mapa sin
 // animaciones dejaria el overlay con el tamano de buffer viejo, estirado por
@@ -1401,7 +1546,7 @@ watch(() => editor.collisionTool, () => {
             @contextmenu="onContextMenu"
         ></canvas>
         <!-- overlay-canvas: UI de colision, aparte del pixel art -- ver el
-             comentario grande de drawCollisionLayer() en el script. -->
+             comentario grande de drawOverlayCanvas() en el script. -->
         <canvas ref="overlayCanvasRef" class="overlay-canvas"></canvas>
       </div>
     </div>
@@ -1459,7 +1604,7 @@ watch(() => editor.collisionTool, () => {
   cursor: move;
 }
 
-/* overlay-canvas: se dibuja a su propia resolucion (ver drawCollisionLayer),
+/* overlay-canvas: se dibuja a su propia resolucion (ver drawOverlayCanvas),
    asi que NO lleva image-rendering:pixelated -- necesita el antialiasing
    normal del navegador para que las lineas de colision salgan nitidas, y
    pointer-events:none para que los clicks sigan llegando al base-canvas de
