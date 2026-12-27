@@ -123,6 +123,14 @@ type Tile struct {
 	// datos para que el juego que consuma el mapa la use para su propia
 	// colision.
 	ObjectGroup *TileObjectGroup `json:"objectgroup,omitempty"`
+
+	// Properties son propiedades personalizadas DE ESTE TILE (mismo Property
+	// generico que ya usan Layer/Object) -- hoy solo "aboveChar" (bool), para
+	// que el juego dibuje ESTA celda despues del personaje sin importar la
+	// capa donde este pintada (ver Layer.AboveChar, que hace lo mismo pero
+	// para la capa entera). Tilesmith no le da significado propio a ninguna:
+	// es carga de datos para quien consuma el mapa.
+	Properties []Property `json:"properties,omitempty"`
 }
 
 // TileObjectGroup es la capa de colision de un Tile. Type/DrawOrder son

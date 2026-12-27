@@ -236,6 +236,7 @@ export const en = {
     collisionCount: (count) => `${count} collision shape(s)`,
     noCollision: 'No collision',
     editCollision: 'Edit collision',
+    aboveCharLabel: 'Draw this tile above the player',
     renameTileset: 'Rename this tileset',
     deleteTileset: 'Delete this tileset',
     deleteTilesetHeader: 'Delete tileset',

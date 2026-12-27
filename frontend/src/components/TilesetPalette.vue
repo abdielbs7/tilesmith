@@ -1,6 +1,7 @@
 <script setup>
 import {computed, nextTick, onMounted, onUnmounted, ref, watch} from 'vue'
 import Button from 'primevue/button'
+import Checkbox from 'primevue/checkbox'
 import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
@@ -23,6 +24,8 @@ import {
   addAnimationFrame,
   removeAnimationFrame,
   tileCollisionObjects,
+  tileAboveChar,
+  setTileAboveChar,
   paletteZoomIn,
   paletteZoomOut,
   activeWangSet,
@@ -74,6 +77,7 @@ const firstGid = computed(() => editor.mapData?.tilesets?.[editor.activeTilesetI
 const selectedLocalId = computed(() => editor.selectedGid - firstGid.value)
 const selectedFrames = computed(() => tileAnimation(selectedLocalId.value))
 const selectedCollisionCount = computed(() => tileCollisionObjects(selectedLocalId.value).length)
+const selectedAboveChar = computed(() => tileAboveChar(selectedLocalId.value))
 
 // --- Terrain Sets (solo en modo imagen unica: el asset real que motivo esto
 // es justamente un tileset de transicion de piso de una sola imagen; una
@@ -729,6 +733,12 @@ watch(
           <span>{{ selectedCollisionCount ? strings.tilesetPalette.collisionCount(selectedCollisionCount) : strings.tilesetPalette.noCollision }}</span>
           <Button :label="strings.tilesetPalette.editCollision" icon="pi pi-stop" text size="small" @click="showCollisionDialog = true"/>
         </div>
+
+        <div class="above-char-editor">
+          <Checkbox :modelValue="selectedAboveChar" @update:modelValue="setTileAboveChar(selectedLocalId, $event)"
+                    binary inputId="tileAboveChar"/>
+          <label for="tileAboveChar">{{ strings.tilesetPalette.aboveCharLabel }}</label>
+        </div>
       </div>
     </template>
     </template>
@@ -960,6 +970,21 @@ watch(
   justify-content: space-between;
   font-size: 0.85rem;
   opacity: 0.8;
+}
+
+.above-char-editor {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.above-char-editor label {
+  cursor: pointer;
 }
 
 .canvas-stack {

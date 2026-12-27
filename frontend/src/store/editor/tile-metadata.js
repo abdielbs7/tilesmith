@@ -58,7 +58,7 @@ function findOrCreateTileEntryIn(tilesetIndex, localId) {
 function pruneTileEntryIfEmptyIn(tilesetIndex, localId) {
   const entry = findTileEntryIn(tilesetIndex, localId)
   const tileset = tilesetAt(tilesetIndex)
-  if (entry && !entry.animation?.length && !entry.objectgroup?.objects?.length) {
+  if (entry && !entry.animation?.length && !entry.objectgroup?.objects?.length && !entry.properties?.length) {
     tileset.tiles = toRaw(tileset.tiles).filter((t) => t.id !== localId)
   }
 }
@@ -184,4 +184,53 @@ export function removeCollisionShape(tilesetIndex, localId, shapeIndex) {
     if (!entry.objectgroup.objects.length) delete entry.objectgroup
     pruneTileEntryIfEmptyIn(tilesetIndex, localId)
   })
+}
+
+// --- Dibujar arriba del personaje ------------------------------------------
+// Propiedad personalizada de TILE (no de capa) "aboveChar", tipo bool, mismo
+// nombre que ya usa Layer.AboveChar() del lado del juego (tilemap/map.go)
+// para una capa entera -- esto es la version por tile individual: el motor
+// la revisa celda por celda al dibujar (no por capa completa), asi que un
+// tile marcado se ve siempre encima del personaje sin importar en que capa
+// este pintado ni que otros tiles comparta esa capa.
+
+function findAboveCharProperty(entry) {
+  return entry?.properties?.find((p) => p.name === 'aboveChar' && p.type === 'bool')
+}
+
+export function tileAboveCharIn(tilesetIndex, localId) {
+  return findAboveCharProperty(findTileEntryIn(tilesetIndex, localId))?.value === true
+}
+
+export function tileAboveChar(localId) {
+  return tileAboveCharIn(editor.activeTilesetIndex, localId)
+}
+
+// setTileAboveCharIn prende o apaga la propiedad para un tile. Igual que el
+// resto de tile-metadata.js, poda la entrada entera si queda vacia.
+export function setTileAboveCharIn(tilesetIndex, localId, value) {
+  withUndoSnapshot(() => {
+    if (!value) {
+      const entry = findTileEntryIn(tilesetIndex, localId)
+      const prop = findAboveCharProperty(entry)
+      if (prop) {
+        entry.properties.splice(entry.properties.indexOf(prop), 1)
+        if (!entry.properties.length) delete entry.properties
+      }
+      pruneTileEntryIfEmptyIn(tilesetIndex, localId)
+      return
+    }
+    const entry = findOrCreateTileEntryIn(tilesetIndex, localId)
+    const prop = findAboveCharProperty(entry)
+    if (prop) {
+      prop.value = true
+    } else {
+      if (!entry.properties) entry.properties = []
+      entry.properties.push({name: 'aboveChar', type: 'bool', value: true})
+    }
+  })
+}
+
+export function setTileAboveChar(localId, value) {
+  setTileAboveCharIn(editor.activeTilesetIndex, localId, value)
 }

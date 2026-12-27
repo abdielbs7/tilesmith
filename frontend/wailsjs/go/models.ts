@@ -658,6 +658,7 @@ export namespace mapjson {
 	    imagewidth?: number;
 	    animation?: Frame[];
 	    objectgroup?: TileObjectGroup;
+	    properties?: Property[];
 	
 	    static createFrom(source: any = {}) {
 	        return new Tile(source);
@@ -671,6 +672,7 @@ export namespace mapjson {
 	        this.imagewidth = source["imagewidth"];
 	        this.animation = this.convertValues(source["animation"], Frame);
 	        this.objectgroup = this.convertValues(source["objectgroup"], TileObjectGroup);
+	        this.properties = this.convertValues(source["properties"], Property);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
