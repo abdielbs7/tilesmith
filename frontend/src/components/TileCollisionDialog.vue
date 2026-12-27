@@ -4,13 +4,37 @@ import Dialog from 'primevue/dialog'
 import Button from 'primevue/button'
 import SelectButton from 'primevue/selectbutton'
 import {editor, activeTileset, tileCollisionObjects, setTileCollisionObjects} from '../store/editor'
+import {handlePositions, hitTestHandle, applyResize, hitTestShapeList} from '../lib/collisionShapeGeometry.js'
 import {strings} from '../strings'
 
 const visible = defineModel('visible', {default: false})
 
-// Tamano fijo de ampliacion: a la escala nativa del tile (16/32/64px, lo
-// normal) seria imposible dibujar una forma de colision con precision.
-const ZOOM = 8
+// Zoom ajustable (y no un numero fijo): a la escala nativa del tile
+// (16/32/64px, lo normal) seria imposible dibujar una forma de colision con
+// precision, pero un solo valor fijo de todas formas fuerza la vista para
+// tiles chicos (bug reportado: "me canso la vista" editando colision) --
+// pasos bastante mas grandes que los del zoom del mapa/paleta (ver
+// view.js/ZOOM_STEPS) porque aca se mira UN tile solo, hay mucho mas lugar
+// en pantalla para agrandarlo. No se reinicia entre tiles ni al reabrir el
+// dialogo (fuera del watch(visible) de abajo), para no tener que reajustarlo
+// cada vez.
+const ZOOM_STEPS = [8, 12, 16, 24, 32, 48, 64]
+const zoom = ref(16)
+
+function stepZoom(direction) {
+  const ordered = direction > 0 ? ZOOM_STEPS : [...ZOOM_STEPS].reverse()
+  const next = ordered.find((z) => (direction > 0 ? z > zoom.value : z < zoom.value))
+  zoom.value = next ?? (direction > 0 ? ZOOM_STEPS[ZOOM_STEPS.length - 1] : ZOOM_STEPS[0])
+  render()
+}
+
+function zoomIn() {
+  stepZoom(1)
+}
+
+function zoomOut() {
+  stepZoom(-1)
+}
 
 const bundle = computed(() => activeTileset())
 const tileset = computed(() => bundle.value?.tileset ?? null)
@@ -57,49 +81,17 @@ let dragMode = null
 let dragHandle = null
 let dragOrigin = null
 let dragShapeStart = null
-const HANDLE_HIT_RADIUS = 6 / ZOOM
-
-function handlePositions(obj) {
-  return {
-    tl: {x: obj.x, y: obj.y},
-    tr: {x: obj.x + obj.width, y: obj.y},
-    bl: {x: obj.x, y: obj.y + obj.height},
-    br: {x: obj.x + obj.width, y: obj.y + obj.height},
-  }
-}
-
-function hitTestHandle(obj, x, y) {
-  for (const [name, pos] of Object.entries(handlePositions(obj))) {
-    if (Math.hypot(pos.x - x, pos.y - y) <= HANDLE_HIT_RADIUS) return name
-  }
-  return null
-}
-
-// Redimensiona desde una esquina: el lado opuesto al que se arrastra queda
-// fijo, el ancho/alto nuevo sale de la distancia a ese punto fijo. Si se
-// arrastra mas alla del punto opuesto, el rectangulo se da vuelta (cambia
-// cual esquina es el nuevo top-left) en vez de guardar ancho/alto negativo
-// -- mismo criterio que ya usa el dibujo de una forma nueva mas abajo.
-function applyResize(shape, start, handle, dx, dy) {
-  let left = start.x
-  let top = start.y
-  let right = start.x + start.width
-  let bottom = start.y + start.height
-  if (handle === 'tl') { left += dx; top += dy }
-  else if (handle === 'tr') { right += dx; top += dy }
-  else if (handle === 'bl') { left += dx; bottom += dy }
-  else if (handle === 'br') { right += dx; bottom += dy }
-  shape.x = Math.min(left, right)
-  shape.y = Math.min(top, bottom)
-  shape.width = Math.abs(right - left)
-  shape.height = Math.abs(bottom - top)
-}
+const HANDLE_HIT_RADIUS = computed(() => 6 / zoom.value)
 
 watch(visible, (open) => {
   if (!open) return
   shapes.value = structuredClone(toRaw(tileCollisionObjects(localId.value)))
   selectedIndex.value = null
-  tool.value = 'rect'
+  // 'select' si ya hay algo que mover/ajustar (lo mas comun al reabrir un
+  // tile ya trabajado: querer corregir la forma existente, no agregar otra
+  // encima sin querer); 'rect' solo cuando el tile arranca vacio, para poder
+  // dibujar la primera forma de una.
+  tool.value = shapes.value.length ? 'select' : 'rect'
   loadBackground()
 })
 
@@ -123,19 +115,19 @@ function render() {
   if (!canvas || !tileset.value) return
   const {w, h} = tileSize.value
   if (!w || !h) return
-  canvas.width = w * ZOOM
-  canvas.height = h * ZOOM
+  canvas.width = w * zoom.value
+  canvas.height = h * zoom.value
   const ctx = canvas.getContext('2d')
   ctx.imageSmoothingEnabled = false
   ctx.clearRect(0, 0, canvas.width, canvas.height)
   if (bgImage) {
     if (isCollection.value) {
-      ctx.drawImage(bgImage, 0, 0, w * ZOOM, h * ZOOM)
+      ctx.drawImage(bgImage, 0, 0, w * zoom.value, h * zoom.value)
     } else {
       const columns = tileset.value.columns
       const col = localId.value % columns
       const row = Math.floor(localId.value / columns)
-      ctx.drawImage(bgImage, col * w, row * h, w, h, 0, 0, w * ZOOM, h * ZOOM)
+      ctx.drawImage(bgImage, col * w, row * h, w, h, 0, 0, w * zoom.value, h * zoom.value)
     }
   }
   shapes.value.forEach((obj, index) => {
@@ -149,7 +141,7 @@ function render() {
 function drawHandles(ctx, obj) {
   ctx.fillStyle = '#ffcc00'
   for (const pos of Object.values(handlePositions(obj))) {
-    ctx.fillRect(pos.x * ZOOM - 4, pos.y * ZOOM - 4, 8, 8)
+    ctx.fillRect(pos.x * zoom.value - 4, pos.y * zoom.value - 4, 8, 8)
   }
 }
 
@@ -159,15 +151,15 @@ function drawShape(ctx, obj, selected, preview) {
   ctx.fillStyle = preview ? 'rgba(91,141,239,0.3)' : 'rgba(91,141,239,0.18)'
   if (obj.point) {
     ctx.beginPath()
-    ctx.arc(obj.x * ZOOM, obj.y * ZOOM, 4, 0, Math.PI * 2)
+    ctx.arc(obj.x * zoom.value, obj.y * zoom.value, 4, 0, Math.PI * 2)
     ctx.fill()
     ctx.stroke()
     return
   }
-  const x = obj.x * ZOOM
-  const y = obj.y * ZOOM
-  const w = obj.width * ZOOM
-  const h = obj.height * ZOOM
+  const x = obj.x * zoom.value
+  const y = obj.y * zoom.value
+  const w = obj.width * zoom.value
+  const h = obj.height * zoom.value
   if (obj.ellipse) {
     ctx.beginPath()
     ctx.ellipse(x + w / 2, y + h / 2, Math.abs(w) / 2, Math.abs(h) / 2, 0, 0, Math.PI * 2)
@@ -185,40 +177,18 @@ function toTilePoint(ev) {
   const scaleX = canvas.width / rect.width
   const scaleY = canvas.height / rect.height
   return {
-    x: ((ev.clientX - rect.left) * scaleX) / ZOOM,
-    y: ((ev.clientY - rect.top) * scaleY) / ZOOM,
+    x: ((ev.clientX - rect.left) * scaleX) / zoom.value,
+    y: ((ev.clientY - rect.top) * scaleY) / zoom.value,
   }
 }
 
-function hitTest(x, y) {
-  for (let i = shapes.value.length - 1; i >= 0; i--) {
-    const obj = shapes.value[i]
-    if (obj.point) {
-      if (Math.hypot(obj.x - x, obj.y - y) <= 4 / ZOOM) return i
-      continue
-    }
-    if (obj.ellipse) {
-      const cx = obj.x + obj.width / 2
-      const cy = obj.y + obj.height / 2
-      const rx = Math.abs(obj.width) / 2 || 0.0001
-      const ry = Math.abs(obj.height) / 2 || 0.0001
-      if (((x - cx) ** 2) / (rx * rx) + ((y - cy) ** 2) / (ry * ry) <= 1) return i
-      continue
-    }
-    const x0 = Math.min(obj.x, obj.x + obj.width)
-    const x1 = Math.max(obj.x, obj.x + obj.width)
-    const y0 = Math.min(obj.y, obj.y + obj.height)
-    const y1 = Math.max(obj.y, obj.y + obj.height)
-    if (x >= x0 && x <= x1 && y >= y0 && y <= y1) return i
-  }
-  return -1
-}
+
 
 function onMouseDown(ev) {
   const {x, y} = toTilePoint(ev)
   if (tool.value === 'select') {
     const selected = selectedIndex.value !== null ? shapes.value[selectedIndex.value] : null
-    const handle = selected && !selected.point ? hitTestHandle(selected, x, y) : null
+    const handle = selected && !selected.point ? hitTestHandle(selected, x, y, HANDLE_HIT_RADIUS.value) : null
     if (handle) {
       dragMode = 'resize'
       dragHandle = handle
@@ -226,7 +196,7 @@ function onMouseDown(ev) {
       dragShapeStart = {...selected}
       return
     }
-    const hit = hitTest(x, y)
+    const hit = hitTestShapeList(shapes.value, x, y, 4 / zoom.value)
     selectedIndex.value = hit
     if (hit !== -1) {
       dragMode = 'move'
@@ -308,7 +278,7 @@ function onSave() {
 </script>
 
 <template>
-  <Dialog v-model:visible="visible" :header="strings.tileCollisionDialog.header" modal :style="{width: '32rem'}">
+  <Dialog v-model:visible="visible" :header="strings.tileCollisionDialog.header" modal :style="{width: 'min(90vw, 44rem)'}">
     <template v-if="tileset">
       <p class="hint">
         {{ strings.tileCollisionDialog.hint(localId) }}
@@ -322,6 +292,13 @@ function onSave() {
         <Button icon="pi pi-trash" text size="small" :disabled="selectedIndex === null"
                 :title="strings.tileCollisionDialog.deleteSelected" @click="deleteSelected"/>
         <Button :label="strings.tileCollisionDialog.clearAll" text size="small" :disabled="!shapes.length" @click="clearAll"/>
+        <span class="zoom-group">
+          <Button icon="pi pi-search-minus" text size="small" :disabled="zoom === ZOOM_STEPS[0]"
+                  :title="strings.tileCollisionDialog.zoomOut" @click="zoomOut"/>
+          <span class="zoom-value">{{ zoom }}x</span>
+          <Button icon="pi pi-search-plus" text size="small" :disabled="zoom === ZOOM_STEPS[ZOOM_STEPS.length - 1]"
+                  :title="strings.tileCollisionDialog.zoomIn" @click="zoomIn"/>
+        </span>
       </div>
       <div class="canvas-wrap">
         <canvas
@@ -355,12 +332,28 @@ function onSave() {
   margin-bottom: 0.6rem;
 }
 
+.zoom-group {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
+}
+
+.zoom-value {
+  font-size: 0.8rem;
+  opacity: 0.75;
+  min-width: 2.5rem;
+  text-align: center;
+}
+
 .canvas-wrap {
   display: flex;
   justify-content: center;
   background: repeating-conic-gradient(rgba(255, 255, 255, 0.06) 0% 25%, transparent 0% 50%) 50% / 16px 16px;
   padding: 0.5rem;
   border-radius: 4px;
+  max-height: 65vh;
+  overflow: auto;
 }
 
 canvas {

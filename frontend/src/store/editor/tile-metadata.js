@@ -1,19 +1,34 @@
 // tile-metadata.js es la animacion y la colision por tile: dos cosas
 // distintas que comparten el mismo lugar donde viven (la entrada de un tile
 // en tileset.tiles, que solo existe si tiene algo que contar) y por eso los
-// mismos helpers para crearla/podarla. Siempre sobre el tileset activo (la
-// pestaña elegida en TilesetPalette.vue).
-import {activeTileset} from './core.js'
+// mismos helpers para crearla/podarla.
+//
+// La animacion solo se edita desde TilesetPalette.vue, siempre sobre el
+// tileset activo (la pestaña elegida ahi), asi que sus helpers de entrada
+// (findTileEntry/findOrCreateTileEntry/pruneTileEntryIfEmpty) toman eso por
+// default. La colision, en cambio, tambien se edita ahora desde el mapa
+// (MapCanvas.vue, ver store/editor/collision-paint.js en construccion): un
+// click ahi puede caer sobre un tile de CUALQUIER tileset que use el mapa,
+// no necesariamente el de la pestaña activa -- por eso sus funciones reciben
+// un tilesetIndex explicito en vez de asumir activeTileset(). Las versiones
+// "de toda la vida" (sin tilesetIndex, las que ya usaba TileCollisionDialog.vue)
+// quedan como wrappers finitos sobre editor.activeTilesetIndex.
+import {toRaw} from 'vue'
+import {editor, activeTileset} from './core.js'
 import {withUndoSnapshot} from './history.js'
 
-function findTileEntry(localId) {
-  return activeTileset()?.tileset?.tiles?.find((t) => t.id === localId)
+function tilesetAt(tilesetIndex) {
+  return editor.tilesets[tilesetIndex]?.tileset
 }
 
-function findOrCreateTileEntry(localId) {
-  const tileset = activeTileset().tileset
+function findTileEntryIn(tilesetIndex, localId) {
+  return tilesetAt(tilesetIndex)?.tiles?.find((t) => t.id === localId)
+}
+
+function findOrCreateTileEntryIn(tilesetIndex, localId) {
+  const tileset = tilesetAt(tilesetIndex)
   if (!tileset.tiles) tileset.tiles = []
-  let entry = findTileEntry(localId)
+  let entry = findTileEntryIn(tilesetIndex, localId)
   if (!entry) {
     entry = {id: localId}
     tileset.tiles.push(entry)
@@ -21,14 +36,26 @@ function findOrCreateTileEntry(localId) {
   return entry
 }
 
-// pruneTileEntryIfEmpty borra la entrada entera si le sacaron todo lo que
+// pruneTileEntryIfEmptyIn borra la entrada entera si le sacaron todo lo que
 // tenia, para no dejar basura tipo {id: 5} sin nada adentro.
-function pruneTileEntryIfEmpty(localId) {
-  const entry = findTileEntry(localId)
-  const tileset = activeTileset().tileset
+function pruneTileEntryIfEmptyIn(tilesetIndex, localId) {
+  const entry = findTileEntryIn(tilesetIndex, localId)
+  const tileset = tilesetAt(tilesetIndex)
   if (entry && !entry.animation?.length && !entry.objectgroup?.objects?.length) {
     tileset.tiles = tileset.tiles.filter((t) => t !== entry)
   }
+}
+
+function findTileEntry(localId) {
+  return activeTileset()?.tileset?.tiles?.find((t) => t.id === localId)
+}
+
+function findOrCreateTileEntry(localId) {
+  return findOrCreateTileEntryIn(editor.activeTilesetIndex, localId)
+}
+
+function pruneTileEntryIfEmpty(localId) {
+  pruneTileEntryIfEmptyIn(editor.activeTilesetIndex, localId)
 }
 
 // --- Animacion ---------------------------------------------------------
@@ -56,26 +83,105 @@ export function removeAnimationFrame(localId, frameIndex) {
 
 // --- Colision ------------------------------------------------------------
 // Reusa el mismo Object que ya usan las capas de objetos (rect/elipse/punto);
-// Tilesmith no la dibuja en ningun lado por su cuenta, es carga de datos para
-// que el juego que consuma el mapa (ej. rpg-go) la use para su propia
-// colision. Se edita entera de una (TileCollisionDialog.vue junta su propia
-// lista en memoria y la manda completa aca), asi que no hace falta un
-// add/remove de a uno como con los cuadros de animacion.
+// Tilesmith no la dibuja en el mapa por su cuenta salvo el overlay opcional
+// de editor.showCollisions (MapCanvas.vue): es carga de datos para que el
+// juego que consuma el mapa (ej. rpg-go) la use para su propia colision.
+
+export function tileCollisionObjectsIn(tilesetIndex, localId) {
+  return findTileEntryIn(tilesetIndex, localId)?.objectgroup?.objects ?? []
+}
 
 export function tileCollisionObjects(localId) {
-  return findTileEntry(localId)?.objectgroup?.objects ?? []
+  return tileCollisionObjectsIn(editor.activeTilesetIndex, localId)
+}
+
+// setTileCollisionObjectsIn REEMPLAZA entera la lista de un tile (lo que
+// manda TileCollisionDialog.vue, que junta su propia copia en memoria y la
+// manda completa al Guardar). addCollisionShapeIn/addCollisionShapesBatch
+// (mas abajo) AGREGAN una forma sin tocar las demas -- lo que hace falta al
+// dibujar sobre el mapa, donde no existe una copia de trabajo intermedia.
+export function setTileCollisionObjectsIn(tilesetIndex, localId, objects) {
+  // El dialogo manda su propio ref reactivo (shapes.value, de
+  // TileCollisionDialog.vue): toRaw()+structuredClone ANTES de que entre al
+  // arbol es obligatorio aca, no opcional. Sin esto, objectgroup.objects
+  // queda apuntando a un proxy de Vue metido DENTRO del arbol crudo -- y
+  // snapshotState() (history.js) truena con DataCloneError la proxima vez
+  // que alguien llama a withUndoSnapshot en cualquier parte de la app (no
+  // solo aca), porque su structuredClone(toRaw(editor.tilesets)) se topa con
+  // ese proxy escondido sin que toRaw() del nivel de arriba lo pueda pelar.
+  // Ese DataCloneError sin capturar fue, en los hechos, lo que dejaba el
+  // dialogo sin cerrar al Guardar Y sin marcar el documento sucio (bug
+  // reportado): revienta a mitad de withUndoSnapshot, antes de llegar a
+  // markDirty(), y de ahi en mas cualquier otro guardado en la sesion
+  // vuelve a romperse igual, porque el proxy envenenado ya quedo adentro.
+  const rawObjects = structuredClone(toRaw(objects))
+  if (!rawObjects.length && !tileCollisionObjectsIn(tilesetIndex, localId).length) return // nada que guardar ni que borrar
+  withUndoSnapshot(() => {
+    if (!rawObjects.length) {
+      const entry = findTileEntryIn(tilesetIndex, localId)
+      if (entry) delete entry.objectgroup
+      pruneTileEntryIfEmptyIn(tilesetIndex, localId)
+      return
+    }
+    const entry = findOrCreateTileEntryIn(tilesetIndex, localId)
+    entry.objectgroup = {type: 'objectgroup', draworder: 'index', objects: rawObjects}
+  })
 }
 
 export function setTileCollisionObjects(localId, objects) {
-  if (!objects.length && !tileCollisionObjects(localId).length) return // nada que guardar ni que borrar
+  setTileCollisionObjectsIn(editor.activeTilesetIndex, localId, objects)
+}
+
+// rawShapeMutation agrega `shape` (ya un objeto plano, sin proxies) a la
+// lista del tile SIN su propio withUndoSnapshot -- para poder envolver
+// varios tiles de golpe en un solo paso de deshacer (ver
+// addCollisionShapesBatch, usado al partir un rectangulo grande en varios
+// tiles desde el mapa).
+function rawAddShape(tilesetIndex, localId, shape) {
+  const entry = findOrCreateTileEntryIn(tilesetIndex, localId)
+  if (!entry.objectgroup) entry.objectgroup = {type: 'objectgroup', draworder: 'index', objects: []}
+  entry.objectgroup.objects.push(structuredClone(toRaw(shape)))
+}
+
+// addCollisionShape agrega UNA forma a UN tile (herramientas point/ellipse
+// del mapa, que solo tocan el tile bajo donde arranco el gesto) -- un solo
+// paso de deshacer.
+export function addCollisionShape(tilesetIndex, localId, shape) {
+  withUndoSnapshot(() => rawAddShape(tilesetIndex, localId, shape))
+}
+
+// addCollisionShapesBatch agrega varias formas, cada una a su propio tile
+// (herramienta rect del mapa, partida por celda -- ver collision-paint.js),
+// todas en UN solo withUndoSnapshot: un Ctrl+Z deshace el rectangulo entero,
+// no tile por tile.
+export function addCollisionShapesBatch(entries) {
+  if (!entries.length) return
   withUndoSnapshot(() => {
-    if (!objects.length) {
-      const entry = findTileEntry(localId)
-      if (entry) delete entry.objectgroup
-      pruneTileEntryIfEmpty(localId)
-      return
-    }
-    const entry = findOrCreateTileEntry(localId)
-    entry.objectgroup = {type: 'objectgroup', draworder: 'index', objects}
+    for (const {tilesetIndex, localId, shape} of entries) rawAddShape(tilesetIndex, localId, shape)
+  })
+}
+
+// updateCollisionShape muta una forma ya puesta EN EL LUGAR, sin su propio
+// undo: pensada para llamarse en cada mousemove de un arrastre de
+// mover/redimensionar en el mapa, entre un beginSnapshotEdit()/endSnapshotEdit()
+// del llamador (mismo patron que moveSelectedObjectTo usa para objetos
+// sueltos) -- un solo paso de deshacer por gesto completo, no uno por frame.
+export function updateCollisionShape(tilesetIndex, localId, shapeIndex, patch) {
+  const shape = findTileEntryIn(tilesetIndex, localId)?.objectgroup?.objects?.[shapeIndex]
+  if (!shape) return
+  Object.assign(shape, patch)
+}
+
+// removeCollisionShape borra una sola forma de un tile (tecla Delete con una
+// forma seleccionada en el mapa) -- a diferencia de setTileCollisionObjects
+// (que reemplaza TODA la lista), esta solo saca una y poda la entrada si
+// quedo vacia.
+export function removeCollisionShape(tilesetIndex, localId, shapeIndex) {
+  const entry = findTileEntryIn(tilesetIndex, localId)
+  if (!entry?.objectgroup?.objects?.[shapeIndex]) return
+  withUndoSnapshot(() => {
+    entry.objectgroup.objects.splice(shapeIndex, 1)
+    if (!entry.objectgroup.objects.length) delete entry.objectgroup
+    pruneTileEntryIfEmptyIn(tilesetIndex, localId)
   })
 }

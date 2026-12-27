@@ -38,6 +38,7 @@ import {
   canUndo,
   canRedo,
   removeSelectedObject,
+  removeCollisionShape,
   zoomIn,
   zoomOut,
   resetZoom,
@@ -48,6 +49,7 @@ import {
   pasteClipboardAtSelection,
   toggleLayerOffsetMode,
   toggleSnapToGrid,
+  toggleShowCollisions,
   toggleFlipH,
   toggleFlipV,
   rotatePaintCW,
@@ -108,12 +110,28 @@ const objectToolOptions = [
   {value: 'text', icon: 'pi pi-align-left', title: strings.app.objectTools.text},
   {value: 'tileobject', icon: 'pi pi-images', title: strings.app.objectTools.tileobject},
 ]
+// Mismos iconos que objectToolOptions (select/rect/ellipse/point): es la
+// misma idea de dibujar formas, solo que estas se guardan en el tile del
+// tileset (ver tile-metadata.js) en vez de sueltas en la capa. Reusa los
+// textos ya escritos para el dialogo de colision por tile -- misma
+// herramienta conceptual, ahora tambien disponible directo en el mapa.
+const collisionToolOptions = [
+  {value: 'select', icon: 'pi pi-arrows-alt', title: strings.tileCollisionDialog.tools.select},
+  {value: 'rect', icon: 'pi pi-stop', title: strings.tileCollisionDialog.tools.rect},
+  {value: 'ellipse', icon: 'pi pi-circle', title: strings.tileCollisionDialog.tools.ellipse},
+  {value: 'point', icon: 'pi pi-map-marker', title: strings.tileCollisionDialog.tools.point},
+]
 
 const isObjectLayerActive = computed(() => activeLayer()?.type === 'objectgroup')
 // La herramienta de terreno solo aparece si el tileset activo ya tiene algun
 // Terrain Set definido -- mostrarla sin ninguno seria una herramienta que
 // nunca puede hacer nada todavia.
 const toolOptions = computed(() => {
+  // Prioridad maxima: con el escudo de colisiones prendido (editor.showCollisions,
+  // ver MapCanvas.vue), el selector de herramientas pasa a ser el de colision
+  // sin importar que tipo de capa este activa -- apagarlo vuelve todo a la
+  // normalidad sin tocar nada mas.
+  if (editor.showCollisions) return collisionToolOptions
   if (isObjectLayerActive.value) return objectToolOptions
   const hasWangSets = activeTileset()?.tileset?.wangsets?.length > 0
   return hasWangSets ? tileToolOptions : tileToolOptions.filter((o) => o.value !== 'terrain')
@@ -121,16 +139,21 @@ const toolOptions = computed(() => {
 // La orientacion (voltear/rotar) solo tiene sentido con una herramienta que
 // de verdad estampe el tile elegido en la paleta: pincel/balde/relleno en
 // capas de tiles, u "objeto-tile" en capas de objetos -- el resto (borrador,
-// seleccion, varita, mover/dibujar formas) la ignora por completo.
+// seleccion, varita, mover/dibujar formas, y las de colision) la ignora por
+// completo.
 const showOrientationTools = computed(() => {
-  if (!editor.mapData) return false
+  if (!editor.mapData || editor.showCollisions) return false
   if (isObjectLayerActive.value) return editor.objectTool === 'tileobject'
   return ['stamp', 'bucket', 'rectfill'].includes(editor.tool)
 })
 const activeTool = computed({
-  get: () => (isObjectLayerActive.value ? editor.objectTool : editor.tool),
+  get: () => {
+    if (editor.showCollisions) return editor.collisionTool
+    return isObjectLayerActive.value ? editor.objectTool : editor.tool
+  },
   set: (value) => {
-    if (isObjectLayerActive.value) editor.objectTool = value
+    if (editor.showCollisions) editor.collisionTool = value
+    else if (isObjectLayerActive.value) editor.objectTool = value
     else editor.tool = value
   },
 })
@@ -252,6 +275,20 @@ function isEditingText(ev) {
   return tag === 'INPUT' || tag === 'TEXTAREA'
 }
 
+// Borra la forma de colision seleccionada en el mapa (tecla Delete o el
+// boton de basura de la toolbar, ver mas abajo). A diferencia de borrar un
+// objeto suelto, esto NO depende de activeLayer().locked: la colision vive
+// en el tile (ver comentario grande de visibleTileLayers en MapCanvas.vue),
+// no en la capa activa, asi que bloquearlo por el lock de una capa que ni
+// siquiera es la dueña del tile seria el mismo bug que ya se arreglo para
+// seleccionar/arrastrar formas en el mapa.
+function deleteSelectedCollisionShape() {
+  if (!editor.selectedCollisionShape) return
+  const {tilesetIndex, localId, shapeIndex} = editor.selectedCollisionShape
+  removeCollisionShape(tilesetIndex, localId, shapeIndex)
+  editor.selectedCollisionShape = null
+}
+
 function onKeydown(ev) {
   const ctrlOrCmd = ev.ctrlKey || ev.metaKey
   if (ctrlOrCmd && ev.key.toLowerCase() === 'z') {
@@ -291,6 +328,11 @@ function onKeydown(ev) {
   if (ev.key === 'Delete' && !isEditingText(ev) && editor.selectedObjectIndex !== null && !activeLayer()?.locked) {
     ev.preventDefault()
     removeSelectedObject()
+    return
+  }
+  if (ev.key === 'Delete' && !isEditingText(ev) && editor.showCollisions && editor.selectedCollisionShape) {
+    ev.preventDefault()
+    deleteSelectedCollisionShape()
     return
   }
   if (ctrlOrCmd && !isEditingText(ev) && ev.key.toLowerCase() === 'c') {
@@ -365,6 +407,9 @@ onUnmounted(() => {
             <i :class="option.icon" :title="option.title"></i>
           </template>
         </SelectButton>
+        <Button v-if="editor.showCollisions" icon="pi pi-trash" text size="small"
+                :disabled="!editor.selectedCollisionShape"
+                :title="strings.app.deleteCollisionShape" @click="deleteSelectedCollisionShape"/>
         <span v-if="showOrientationTools" class="flip-group">
           <Button text size="small" :class="{active: editor.paintFlipH}" :title="strings.app.flipH" @click="toggleFlipH">↔</Button>
           <Button text size="small" :class="{active: editor.paintFlipV}" :title="strings.app.flipV" @click="toggleFlipV">↕</Button>
@@ -377,6 +422,8 @@ onUnmounted(() => {
                 :title="strings.app.layerOffset" @click="toggleLayerOffsetMode"/>
         <Button icon="pi pi-table" :text="!editor.snapToGrid" :disabled="!editor.mapData"
                 :title="strings.app.snapToGrid" @click="toggleSnapToGrid"/>
+        <Button icon="pi pi-shield" :text="!editor.showCollisions" :disabled="!editor.mapData"
+                :title="strings.app.showCollisions" @click="toggleShowCollisions"/>
         <span class="zoom-group">
           <Button icon="pi pi-search-minus" text :disabled="!editor.mapData" :title="strings.app.zoomOut" @click="zoomOut"/>
           <Button text size="small" :disabled="!editor.mapData" :title="strings.app.zoomReset" @click="resetZoom">
