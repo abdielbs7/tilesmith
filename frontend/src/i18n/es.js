@@ -187,6 +187,11 @@ export const es = {
     hint: (name) => `Define la forma de colisión de el grupo "${name}" — se aplica a TODAS las copias que ya estampaste en el mapa y a las que estampes de acá en más (no es una copia fija: si la volvés a editar, todas se actualizan juntas). No se dibuja en el mapa: es solo información para lo que sea que lea este mapa.`,
     noShapes: 'Todavía no hay formas de colisión para este grupo.',
   },
+  tileGroupAboveCharDialog: {
+    header: 'Dibujar por encima del jugador',
+    hint: (name) => `Haz clic sobre los tiles de "${name}" para marcar cuáles se dibujan por encima del jugador — es la misma propiedad que el casillero de cada tile en el panel de Tileset (si alguno de estos tiles se usa también fuera de este grupo, ese otro uso cambia igual). Cada clic se aplica al toque: no hace falta guardar.`,
+    close: 'Cerrar',
+  },
   objectCollisionDialog: {
     header: 'Colisión del objeto',
     hint: (name) => `Define la forma de colisión de este objeto${name ? ` ("${name}")` : ''} — queda guardada en el objeto, asi que lo sigue dondequiera que se mueva o se duplique. No se dibuja en el mapa: es solo información para lo que sea que lea este mapa.`,
@@ -257,6 +262,7 @@ export const es = {
     tileGroupNamePlaceholder: 'nombre (ej. casa)',
     removeTileGroup: 'Quitar este grupo',
     editTileGroupCollision: 'Colisión de este grupo (se aplica a todas sus copias ya estampadas)',
+    editTileGroupAboveChar: 'Marcar qué tiles de este grupo van por encima del jugador',
     tileGroupArmedHint: (name) => `"${name}" armado: un clic con la herramienta Sello lo estampa entero.`,
   },
   settingsDialog: {

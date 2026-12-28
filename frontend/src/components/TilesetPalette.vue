@@ -48,6 +48,7 @@ import {
 import AddTilesetDialog from './AddTilesetDialog.vue'
 import TileCollisionDialog from './TileCollisionDialog.vue'
 import TileGroupCollisionDialog from './TileGroupCollisionDialog.vue'
+import TileGroupAboveCharDialog from './TileGroupAboveCharDialog.vue'
 import RenameTilesetDialog from './RenameTilesetDialog.vue'
 import {strings} from '../strings'
 
@@ -63,6 +64,7 @@ const animCollapsed = ref(false)
 const groupsCollapsed = ref(false)
 const groupsSectionRef = ref(null)
 const showTileGroupCollisionDialog = ref(false)
+const showTileGroupAboveCharDialog = ref(false)
 const editingTileGroup = ref(null)
 
 const bundle = computed(() => activeTileset())
@@ -227,6 +229,11 @@ function removeGroupRow(index) {
 function openTileGroupCollisionDialog(group) {
   editingTileGroup.value = group
   showTileGroupCollisionDialog.value = true
+}
+
+function openTileGroupAboveCharDialog(group) {
+  editingTileGroup.value = group
+  showTileGroupAboveCharDialog.value = true
 }
 
 function confirmCreateGroup() {
@@ -662,6 +669,7 @@ watch(
             <span class="tile-group-name">{{ group.name }}</span>
             <span class="tile-group-size">{{ group.width }}×{{ group.height }}</span>
             <i class="pi pi-shield" :title="strings.tilesetPalette.editTileGroupCollision" @click.stop="openTileGroupCollisionDialog(group)"></i>
+            <i class="pi pi-arrow-up" :title="strings.tilesetPalette.editTileGroupAboveChar" @click.stop="openTileGroupAboveCharDialog(group)"></i>
             <i class="pi pi-trash" :title="strings.tilesetPalette.removeTileGroup" @click.stop="removeGroupRow(i)"></i>
           </div>
           <p v-if="!activeTileGroups().length" class="hint">{{ strings.tilesetPalette.tileGroupsHint }}</p>
@@ -745,6 +753,7 @@ watch(
     <AddTilesetDialog v-model:visible="showAddTilesetDialog"/>
     <TileCollisionDialog v-model:visible="showCollisionDialog"/>
     <TileGroupCollisionDialog v-model:visible="showTileGroupCollisionDialog" :tileset-index="editor.activeTilesetIndex" :group="editingTileGroup"/>
+    <TileGroupAboveCharDialog v-model:visible="showTileGroupAboveCharDialog" :tileset-index="editor.activeTilesetIndex" :group="editingTileGroup"/>
     <RenameTilesetDialog
         :visible="renamingIndex !== null"
         @update:visible="(v) => { if (!v) renamingIndex = null }"

@@ -184,6 +184,11 @@ export const en = {
     hint: (name) => `Define the collision shape for the "${name}" group — it applies to every copy you've already stamped on the map and to every one you stamp from now on (it's not a fixed copy: editing it again updates every copy together). It isn't drawn on the map: it's just data for whatever game reads this map to use.`,
     noShapes: "There aren't any collision shapes for this group yet.",
   },
+  tileGroupAboveCharDialog: {
+    header: 'Draw above the player',
+    hint: (name) => `Click the tiles of "${name}" to mark which ones draw above the player — it's the same property as each tile's checkbox in the Tileset panel (if any of these tiles is also used elsewhere, that other use changes too). Each click applies right away: there's no save step.`,
+    close: 'Close',
+  },
   objectCollisionDialog: {
     header: 'Object collision',
     hint: (name) => `Define this object's collision shape${name ? ` ("${name}")` : ''} — it's saved on the object itself, so it follows it wherever it moves or gets duplicated. It isn't drawn on the map: it's just data for whatever game reads this map to use.`,
@@ -254,6 +259,7 @@ export const en = {
     tileGroupNamePlaceholder: 'name (e.g. house)',
     removeTileGroup: 'Remove this group',
     editTileGroupCollision: 'This group’s collision (applies to every copy already stamped)',
+    editTileGroupAboveChar: 'Mark which tiles of this group draw above the player',
     tileGroupArmedHint: (name) => `"${name}" armed: a click with the Stamp tool places it all at once.`,
   },
   settingsDialog: {
