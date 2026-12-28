@@ -189,7 +189,8 @@ export const es = {
   },
   tileGroupAboveCharDialog: {
     header: 'Dibujar por encima del jugador',
-    hint: (name) => `Haz clic sobre los tiles de "${name}" para marcar cuáles se dibujan por encima del jugador — es la misma propiedad que el casillero de cada tile en el panel de Tileset (si alguno de estos tiles se usa también fuera de este grupo, ese otro uso cambia igual). Cada clic se aplica al toque: no hace falta guardar.`,
+    hint: (name) => `Elige abajo si el clic va a pintar el tile entero o un porcentaje, y después haz clic sobre los tiles de "${name}" para aplicarlo — es la misma propiedad que el botón "Editar corte" de cada tile en el panel de Tileset (si alguno de estos tiles se usa también fuera de este grupo, ese otro uso cambia igual). Un clic sobre un tile que ya tiene ese mismo valor lo borra. Cada clic se aplica al toque: no hace falta guardar.`,
+    brushPercent: (pct) => `Pintando: ${pct}%`,
     close: 'Cerrar',
   },
   objectCollisionDialog: {

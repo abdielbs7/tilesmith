@@ -186,7 +186,8 @@ export const en = {
   },
   tileGroupAboveCharDialog: {
     header: 'Draw above the player',
-    hint: (name) => `Click the tiles of "${name}" to mark which ones draw above the player — it's the same property as each tile's checkbox in the Tileset panel (if any of these tiles is also used elsewhere, that other use changes too). Each click applies right away: there's no save step.`,
+    hint: (name) => `Pick below whether a click paints the whole tile or a percentage, then click the tiles of "${name}" to apply it — it's the same property as each tile's "Edit split" button in the Tileset panel (if any of these tiles is also used elsewhere, that other use changes too). Clicking a tile that already has that exact value clears it. Each click applies right away: there's no save step.`,
+    brushPercent: (pct) => `Painting: ${pct}%`,
     close: 'Close',
   },
   objectCollisionDialog: {

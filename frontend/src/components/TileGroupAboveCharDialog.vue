@@ -2,16 +2,29 @@
 import {computed, ref, watch} from 'vue'
 import Dialog from 'primevue/dialog'
 import Button from 'primevue/button'
-import {editor, tileAboveCharIn, setTileAboveCharIn} from '../store/editor'
+import Slider from 'primevue/slider'
+import {editor, tileAboveCharSplitIn, setTileAboveCharSplitIn} from '../store/editor'
 import {strings} from '../strings'
 
 // TileGroupAboveCharDialog.vue NO guarda nada propio del grupo (a diferencia
 // de TileGroupCollisionDialog.vue, que si tiene una colision con referencia
-// viva): "aboveChar" ya es una propiedad POR TILE (ver tile-metadata.js), asi
-// que esto es solo una forma comoda de prender/apagar esa misma propiedad en
+// viva): "aboveCharSplit" ya es una propiedad POR TILE (ver tile-metadata.js),
+// asi que esto es solo una forma comoda de pintar esa misma propiedad en
 // varios tiles del grupo de una sola vez, clickeando sobre su dibujo tal como
-// se ve en la hoja del tileset -- cada clic se aplica al toque (como el
-// casillero individual de TilesetPalette.vue), por eso no hay boton "Guardar".
+// se ve en la hoja del tileset -- cada clic se aplica al toque (como el boton
+// "Editar corte" de TilesetPalette.vue), por eso no hay boton "Guardar".
+//
+// brushSplit es el valor (0..1) que se aplica al hacer clic sobre un tile del
+// grupo -- "Nada"/"Tile entero" lo fijan de un tiro, o se elige un porcentaje
+// intermedio con el slider, igual que TileAboveCharSplitDialog.vue pero como
+// un "pincel" que se reusa clic tras clic en vez de arrastrarse por tile.
+// Clickear un tile que YA tiene exactamente el valor del pincel lo borra
+// (split=0), para poder deshacer sin tener que cambiar el pincel a "Nada".
+const brushSplit = ref(1)
+const brushPercent = computed({
+  get: () => Math.round(brushSplit.value * 100),
+  set: (v) => (brushSplit.value = v / 100),
+})
 const props = defineProps({
   tilesetIndex: {type: Number, required: true},
   group: {type: Object, default: null},
@@ -111,12 +124,17 @@ function render() {
         const sy = Math.floor(localId / columns) * th
         ctx.drawImage(bgImage, sx, sy, tw, th, x, y, cw, ch)
       }
-      if (tileAboveCharIn(props.tilesetIndex, localId)) {
+      const split = tileAboveCharSplitIn(props.tilesetIndex, localId)
+      if (split > 0) {
+        const splitH = ch * split
         ctx.fillStyle = 'rgba(255, 204, 0, 0.35)'
-        ctx.fillRect(x, y, cw, ch)
+        ctx.fillRect(x, y, cw, splitH)
         ctx.strokeStyle = '#ffcc00'
         ctx.lineWidth = 2
-        ctx.strokeRect(x + 1, y + 1, cw - 2, ch - 2)
+        ctx.beginPath()
+        ctx.moveTo(x, y + splitH)
+        ctx.lineTo(x + cw, y + splitH)
+        ctx.stroke()
       }
     }
   }
@@ -154,7 +172,9 @@ function onCellClick(ev) {
   const row = Math.floor(y / th)
   if (col < 0 || col >= props.group.width || row < 0 || row >= props.group.height) return
   const localId = localIdAt(col, row)
-  setTileAboveCharIn(props.tilesetIndex, localId, !tileAboveCharIn(props.tilesetIndex, localId))
+  const current = tileAboveCharSplitIn(props.tilesetIndex, localId)
+  const next = Math.abs(current - brushSplit.value) < 0.001 ? 0 : brushSplit.value
+  setTileAboveCharSplitIn(props.tilesetIndex, localId, next)
   render()
 }
 </script>
@@ -164,6 +184,9 @@ function onCellClick(ev) {
     <template v-if="group">
       <p class="hint">{{ strings.tileGroupAboveCharDialog.hint(group.name) }}</p>
       <div class="toolbar">
+        <Button :label="strings.tileAboveCharSplitDialog.none" text size="small" :disabled="brushSplit <= 0" @click="brushSplit = 0"/>
+        <Slider v-model="brushPercent" :min="0" :max="100" class="brush-slider"/>
+        <Button :label="strings.tileAboveCharSplitDialog.wholeTile" text size="small" :disabled="brushSplit >= 1" @click="brushSplit = 1"/>
         <span class="zoom-group">
           <Button icon="pi pi-search-minus" text size="small" :disabled="zoom === ZOOM_STEPS[0]"
                   :title="strings.tileCollisionDialog.zoomOut" @click="zoomOut"/>
@@ -172,6 +195,7 @@ function onCellClick(ev) {
                   :title="strings.tileCollisionDialog.zoomIn" @click="zoomIn"/>
         </span>
       </div>
+      <p class="hint brush-hint">{{ strings.tileGroupAboveCharDialog.brushPercent(brushPercent) }}</p>
       <div class="canvas-wrap">
         <canvas ref="canvasRef" @click="onCellClick"></canvas>
       </div>
@@ -192,7 +216,16 @@ function onCellClick(ev) {
 .toolbar {
   display: flex;
   align-items: center;
+  gap: 0.5rem;
   margin-bottom: 0.6rem;
+}
+
+.brush-slider {
+  width: 7rem;
+}
+
+.brush-hint {
+  margin-top: -0.4rem;
 }
 
 .zoom-group {
