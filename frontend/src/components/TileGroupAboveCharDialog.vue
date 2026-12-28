@@ -3,6 +3,7 @@ import {computed, ref, watch} from 'vue'
 import Dialog from 'primevue/dialog'
 import Button from 'primevue/button'
 import Slider from 'primevue/slider'
+import InputNumber from 'primevue/inputnumber'
 import {editor, tileAboveCharSplitIn, setTileAboveCharSplitIn} from '../store/editor'
 import {strings} from '../strings'
 
@@ -157,6 +158,16 @@ function render() {
 
 watch(visible, () => render(), {flush: 'post'})
 
+// Rueda con Ctrl para zoom del lienzo, igual que TilesetPalette.vue -- sin
+// esto el gesto cae en el zoom nativo del WebView y termina agrandando el
+// dialogo entero en vez de solo el dibujo (bug reportado).
+function onWheel(ev) {
+  if (!ev.ctrlKey) return
+  ev.preventDefault()
+  if (ev.deltaY < 0) zoomIn()
+  else zoomOut()
+}
+
 function onCellClick(ev) {
   const canvas = canvasRef.value
   const rect = canvas.getBoundingClientRect()
@@ -186,6 +197,7 @@ function onCellClick(ev) {
       <div class="toolbar">
         <Button :label="strings.tileAboveCharSplitDialog.none" text size="small" :disabled="brushSplit <= 0" @click="brushSplit = 0"/>
         <Slider v-model="brushPercent" :min="0" :max="100" class="brush-slider"/>
+        <InputNumber v-model="brushPercent" size="small" :min="0" :max="100" suffix="%" class="percent-input"/>
         <Button :label="strings.tileAboveCharSplitDialog.wholeTile" text size="small" :disabled="brushSplit >= 1" @click="brushSplit = 1"/>
         <span class="zoom-group">
           <Button icon="pi pi-search-minus" text size="small" :disabled="zoom === ZOOM_STEPS[0]"
@@ -196,7 +208,7 @@ function onCellClick(ev) {
         </span>
       </div>
       <p class="hint brush-hint">{{ strings.tileGroupAboveCharDialog.brushPercent(brushPercent) }}</p>
-      <div class="canvas-wrap">
+      <div class="canvas-wrap" @wheel="onWheel">
         <canvas ref="canvasRef" @click="onCellClick"></canvas>
       </div>
     </template>
@@ -222,6 +234,10 @@ function onCellClick(ev) {
 
 .brush-slider {
   width: 7rem;
+}
+
+.percent-input {
+  width: 6rem;
 }
 
 .brush-hint {

@@ -59,6 +59,11 @@ const size = computed(() => ({
   h: obj.value?.height || 32,
 }))
 
+// Margen alrededor del objeto para dibujar/arrastrar una forma MAS GRANDE
+// que el objeto mismo -- ver el mismo comentario en TileCollisionDialog.vue.
+const MARGIN_RATIO = 0.5
+const margin = computed(() => ({w: size.value.w * MARGIN_RATIO, h: size.value.h * MARGIN_RATIO}))
+
 const toolOptions = computed(() => [
   {value: 'select', icon: 'pi pi-arrows-alt', title: strings.tileCollisionDialog.tools.select},
   {value: 'rect', icon: 'pi pi-stop', title: strings.tileCollisionDialog.tools.rect},
@@ -212,8 +217,10 @@ function render() {
   // devicePixelRatio: ver el mismo comentario en TileGroupCollisionDialog.vue
   // -- bug reportado: "al hacer zoom se despixela".
   const dpr = window.devicePixelRatio || 1
-  const cssWidth = w * zoom.value
-  const cssHeight = h * zoom.value
+  const mw = margin.value.w * zoom.value
+  const mh = margin.value.h * zoom.value
+  const cssWidth = w * zoom.value + mw * 2
+  const cssHeight = h * zoom.value + mh * 2
   canvas.width = Math.round(cssWidth * dpr)
   canvas.height = Math.round(cssHeight * dpr)
   canvas.style.width = `${cssWidth}px`
@@ -231,9 +238,9 @@ function render() {
       const columns = bundle.tileset.columns
       const col = bgImage.localId % columns
       const row = Math.floor(bgImage.localId / columns)
-      ctx.drawImage(bgImage.img, col * tw, row * th, tw, th, 0, 0, cssWidth, cssHeight)
+      ctx.drawImage(bgImage.img, col * tw, row * th, tw, th, mw, mh, w * zoom.value, h * zoom.value)
     } else {
-      ctx.drawImage(bgImage.img, 0, 0, cssWidth, cssHeight)
+      ctx.drawImage(bgImage.img, mw, mh, w * zoom.value, h * zoom.value)
     }
   } else if (tileGroupCells) {
     const map = editor.mapData
@@ -246,8 +253,8 @@ function render() {
       const columns = bundle.tileset.columns
       const sx = (cell.localId % columns) * tw
       const sy = Math.floor(cell.localId / columns) * th
-      const cx = (cell.c * tw + tw / 2) * zoom.value
-      const cy = (cell.r * th + th / 2) * zoom.value
+      const cx = mw + (cell.c * tw + tw / 2) * zoom.value
+      const cy = mh + (cell.r * th + th / 2) * zoom.value
       drawOriented(
           ctx,
           (x, y, dw, dh) => ctx.drawImage(img, sx, sy, tw, th, x, y, dw, dh),
@@ -265,25 +272,29 @@ function render() {
 }
 
 function drawHandles(ctx, shape) {
+  const mw = margin.value.w * zoom.value
+  const mh = margin.value.h * zoom.value
   ctx.fillStyle = '#ffcc00'
   for (const pos of Object.values(handlePositions(shape))) {
-    ctx.fillRect(pos.x * zoom.value - 4, pos.y * zoom.value - 4, 8, 8)
+    ctx.fillRect(mw + pos.x * zoom.value - 4, mh + pos.y * zoom.value - 4, 8, 8)
   }
 }
 
 function drawShape(ctx, shape, selected, preview) {
+  const mw = margin.value.w * zoom.value
+  const mh = margin.value.h * zoom.value
   ctx.lineWidth = selected ? 3 : 2
   ctx.strokeStyle = selected ? '#ffcc00' : '#5B8DEF'
   ctx.fillStyle = preview ? 'rgba(91,141,239,0.3)' : 'rgba(91,141,239,0.18)'
   if (shape.point) {
     ctx.beginPath()
-    ctx.arc(shape.x * zoom.value, shape.y * zoom.value, 4, 0, Math.PI * 2)
+    ctx.arc(mw + shape.x * zoom.value, mh + shape.y * zoom.value, 4, 0, Math.PI * 2)
     ctx.fill()
     ctx.stroke()
     return
   }
-  const x = shape.x * zoom.value
-  const y = shape.y * zoom.value
+  const x = mw + shape.x * zoom.value
+  const y = mh + shape.y * zoom.value
   const w = shape.width * zoom.value
   const h = shape.height * zoom.value
   if (shape.ellipse) {
@@ -305,9 +316,19 @@ function toTilePoint(ev) {
   const scaleX = cssWidth / rect.width
   const scaleY = cssHeight / rect.height
   return {
-    x: ((ev.clientX - rect.left) * scaleX) / zoom.value,
-    y: ((ev.clientY - rect.top) * scaleY) / zoom.value,
+    x: ((ev.clientX - rect.left) * scaleX) / zoom.value - margin.value.w,
+    y: ((ev.clientY - rect.top) * scaleY) / zoom.value - margin.value.h,
   }
+}
+
+// Rueda con Ctrl para zoom del lienzo, igual que TilesetPalette.vue -- sin
+// esto el gesto cae en el zoom nativo del WebView y termina agrandando el
+// dialogo entero en vez de solo el dibujo (bug reportado).
+function onWheel(ev) {
+  if (!ev.ctrlKey) return
+  ev.preventDefault()
+  if (ev.deltaY < 0) zoomIn()
+  else zoomOut()
 }
 
 function onMouseDown(ev) {
@@ -349,6 +370,7 @@ function onMouseDown(ev) {
 }
 
 function onMouseMove(ev) {
+  if (!canvasRef.value) return
   if (panning) {
     const wrap = wrapRef.value
     wrap.scrollLeft = panStart.scrollLeft - (ev.clientX - panStart.x)
@@ -421,10 +443,16 @@ function onSave() {
   visible.value = false
 }
 
-// mouseup en window, no en el canvas: ver el mismo comentario en
-// TileGroupCollisionDialog.vue.
-onMounted(() => window.addEventListener('mouseup', onMouseUp))
-onUnmounted(() => window.removeEventListener('mouseup', onMouseUp))
+// mousemove y mouseup en window, no en el canvas: ver el mismo comentario en
+// TileCollisionDialog.vue.
+onMounted(() => {
+  window.addEventListener('mousemove', onMouseMove)
+  window.addEventListener('mouseup', onMouseUp)
+})
+onUnmounted(() => {
+  window.removeEventListener('mousemove', onMouseMove)
+  window.removeEventListener('mouseup', onMouseUp)
+})
 </script>
 
 <template>
@@ -450,11 +478,10 @@ onUnmounted(() => window.removeEventListener('mouseup', onMouseUp))
                   :title="strings.tileCollisionDialog.zoomIn" @click="zoomIn"/>
         </span>
       </div>
-      <div class="canvas-wrap" ref="wrapRef">
+      <div class="canvas-wrap" ref="wrapRef" @wheel="onWheel">
         <canvas
             ref="canvasRef"
             @mousedown="onMouseDown"
-            @mousemove="onMouseMove"
         ></canvas>
       </div>
       <p v-if="!shapes.length" class="hint">{{ strings.objectCollisionDialog.noShapes }}</p>

@@ -54,6 +54,14 @@ const tileSize = computed(() => {
   return {w: tileset.value.tilewidth, h: tileset.value.tileheight}
 })
 
+// Margen alrededor del tile para poder dibujar/arrastrar una forma MAS
+// GRANDE que el tile mismo (bug reportado: "el final esta muy pegado al
+// tile, preferiria moverme libre") -- el area de margen queda transparente
+// (el fondo a cuadros de .canvas-wrap se ve a traves), asi que no hace falta
+// dibujar nada ahi aparte del contenido ya existente corrido.
+const MARGIN_RATIO = 0.5
+const margin = computed(() => ({w: tileSize.value.w * MARGIN_RATIO, h: tileSize.value.h * MARGIN_RATIO}))
+
 const toolOptions = computed(() => [
   {value: 'select', icon: 'pi pi-arrows-alt', title: strings.tileCollisionDialog.tools.select},
   {value: 'rect', icon: 'pi pi-stop', title: strings.tileCollisionDialog.tools.rect},
@@ -127,8 +135,10 @@ function render() {
   // devicePixelRatio: ver el mismo comentario en TileGroupCollisionDialog.vue
   // -- bug reportado: "al hacer zoom se despixela".
   const dpr = window.devicePixelRatio || 1
-  const cssWidth = w * zoom.value
-  const cssHeight = h * zoom.value
+  const mw = margin.value.w * zoom.value
+  const mh = margin.value.h * zoom.value
+  const cssWidth = w * zoom.value + mw * 2
+  const cssHeight = h * zoom.value + mh * 2
   canvas.width = Math.round(cssWidth * dpr)
   canvas.height = Math.round(cssHeight * dpr)
   canvas.style.width = `${cssWidth}px`
@@ -139,12 +149,12 @@ function render() {
   ctx.clearRect(0, 0, cssWidth, cssHeight)
   if (bgImage) {
     if (isCollection.value) {
-      ctx.drawImage(bgImage, 0, 0, w * zoom.value, h * zoom.value)
+      ctx.drawImage(bgImage, mw, mh, w * zoom.value, h * zoom.value)
     } else {
       const columns = tileset.value.columns
       const col = localId.value % columns
       const row = Math.floor(localId.value / columns)
-      ctx.drawImage(bgImage, col * w, row * h, w, h, 0, 0, w * zoom.value, h * zoom.value)
+      ctx.drawImage(bgImage, col * w, row * h, w, h, mw, mh, w * zoom.value, h * zoom.value)
     }
   }
   shapes.value.forEach((obj, index) => {
@@ -156,25 +166,29 @@ function render() {
 }
 
 function drawHandles(ctx, obj) {
+  const mw = margin.value.w * zoom.value
+  const mh = margin.value.h * zoom.value
   ctx.fillStyle = '#ffcc00'
   for (const pos of Object.values(handlePositions(obj))) {
-    ctx.fillRect(pos.x * zoom.value - 4, pos.y * zoom.value - 4, 8, 8)
+    ctx.fillRect(mw + pos.x * zoom.value - 4, mh + pos.y * zoom.value - 4, 8, 8)
   }
 }
 
 function drawShape(ctx, obj, selected, preview) {
+  const mw = margin.value.w * zoom.value
+  const mh = margin.value.h * zoom.value
   ctx.lineWidth = selected ? 3 : 2
   ctx.strokeStyle = selected ? '#ffcc00' : '#5B8DEF'
   ctx.fillStyle = preview ? 'rgba(91,141,239,0.3)' : 'rgba(91,141,239,0.18)'
   if (obj.point) {
     ctx.beginPath()
-    ctx.arc(obj.x * zoom.value, obj.y * zoom.value, 4, 0, Math.PI * 2)
+    ctx.arc(mw + obj.x * zoom.value, mh + obj.y * zoom.value, 4, 0, Math.PI * 2)
     ctx.fill()
     ctx.stroke()
     return
   }
-  const x = obj.x * zoom.value
-  const y = obj.y * zoom.value
+  const x = mw + obj.x * zoom.value
+  const y = mh + obj.y * zoom.value
   const w = obj.width * zoom.value
   const h = obj.height * zoom.value
   if (obj.ellipse) {
@@ -196,9 +210,19 @@ function toTilePoint(ev) {
   const scaleX = cssWidth / rect.width
   const scaleY = cssHeight / rect.height
   return {
-    x: ((ev.clientX - rect.left) * scaleX) / zoom.value,
-    y: ((ev.clientY - rect.top) * scaleY) / zoom.value,
+    x: ((ev.clientX - rect.left) * scaleX) / zoom.value - margin.value.w,
+    y: ((ev.clientY - rect.top) * scaleY) / zoom.value - margin.value.h,
   }
+}
+
+// Rueda con Ctrl para zoom del lienzo, igual que TilesetPalette.vue -- sin
+// esto el gesto cae en el zoom nativo del WebView y termina agrandando el
+// dialogo entero en vez de solo el dibujo (bug reportado).
+function onWheel(ev) {
+  if (!ev.ctrlKey) return
+  ev.preventDefault()
+  if (ev.deltaY < 0) zoomIn()
+  else zoomOut()
 }
 
 function onMouseDown(ev) {
@@ -240,6 +264,7 @@ function onMouseDown(ev) {
 }
 
 function onMouseMove(ev) {
+  if (!canvasRef.value) return
   if (panning) {
     const wrap = wrapRef.value
     wrap.scrollLeft = panStart.scrollLeft - (ev.clientX - panStart.x)
@@ -312,10 +337,19 @@ function onSave() {
   visible.value = false
 }
 
-// mouseup en window, no en el canvas: ver el mismo comentario en
-// TileGroupCollisionDialog.vue.
-onMounted(() => window.addEventListener('mouseup', onMouseUp))
-onUnmounted(() => window.removeEventListener('mouseup', onMouseUp))
+// mousemove y mouseup en window, no solo en el canvas: si no, arrastrar
+// rapido y salir del lienzo (facil ahora que se puede dibujar mas alla del
+// tile) dejaba la forma "pegada" sin seguir al mouse hasta volver a entrar --
+// bug reportado ("se me queda el click pegado y sigue arrastrado aunque sali
+// de ella"). Ver el mismo comentario en TileGroupCollisionDialog.vue.
+onMounted(() => {
+  window.addEventListener('mousemove', onMouseMove)
+  window.addEventListener('mouseup', onMouseUp)
+})
+onUnmounted(() => {
+  window.removeEventListener('mousemove', onMouseMove)
+  window.removeEventListener('mouseup', onMouseUp)
+})
 </script>
 
 <template>
@@ -341,11 +375,10 @@ onUnmounted(() => window.removeEventListener('mouseup', onMouseUp))
                   :title="strings.tileCollisionDialog.zoomIn" @click="zoomIn"/>
         </span>
       </div>
-      <div class="canvas-wrap" ref="wrapRef">
+      <div class="canvas-wrap" ref="wrapRef" @wheel="onWheel">
         <canvas
             ref="canvasRef"
             @mousedown="onMouseDown"
-            @mousemove="onMouseMove"
         ></canvas>
       </div>
       <p v-if="!shapes.length" class="hint">{{ strings.tileCollisionDialog.noShapes }}</p>

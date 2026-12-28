@@ -171,7 +171,7 @@ export const es = {
     textPlaceholder: 'Texto a mostrar',
     color: 'Color',
     sizePx: 'Tamaño (px)',
-    opacity: (percent) => `Opacidad: ${percent}%`,
+    opacity: 'Opacidad',
     properties: 'Propiedades',
     filePathPlaceholder: 'ruta/al/archivo',
     browseFile: 'Explorar…',

@@ -2,6 +2,7 @@
 import {computed, onMounted, onUnmounted, ref, watch} from 'vue'
 import Dialog from 'primevue/dialog'
 import Button from 'primevue/button'
+import InputNumber from 'primevue/inputnumber'
 import {editor, activeTileset, tileAboveCharSplit, setTileAboveCharSplit} from '../store/editor'
 import {strings} from '../strings'
 
@@ -52,6 +53,19 @@ const previewSplit = ref(0)
 const canvasRef = ref(null)
 let bgImage = null
 let dragging = false
+
+// Input numerico como alternativa a arrastrar la linea -- bug reportado:
+// "es tedioso manejar la bolita/arrastre, a veces se me queda el click
+// pegado". Aplica de una (igual que setWholeTile/setNone), no hay paso de
+// guardar en este dialogo.
+const previewPercent = computed({
+  get: () => Math.round(previewSplit.value * 100),
+  set: (value) => {
+    previewSplit.value = Math.min(100, Math.max(0, value ?? 0)) / 100
+    setTileAboveCharSplit(localId.value, previewSplit.value)
+    render()
+  },
+})
 
 watch(visible, (open) => {
   if (!open) return
@@ -128,7 +142,7 @@ function onMouseDown(ev) {
 }
 
 function onMouseMove(ev) {
-  if (!dragging) return
+  if (!dragging || !canvasRef.value) return
   previewSplit.value = splitFromEvent(ev)
   render()
 }
@@ -137,6 +151,16 @@ function onMouseUp() {
   if (!dragging) return
   dragging = false
   setTileAboveCharSplit(localId.value, previewSplit.value)
+}
+
+// Rueda con Ctrl para zoom del lienzo, igual que TilesetPalette.vue -- sin
+// esto el gesto cae en el zoom nativo del WebView y termina agrandando el
+// dialogo entero en vez de solo el dibujo (bug reportado).
+function onWheel(ev) {
+  if (!ev.ctrlKey) return
+  ev.preventDefault()
+  if (ev.deltaY < 0) zoomIn()
+  else zoomOut()
 }
 
 function setWholeTile() {
@@ -151,8 +175,18 @@ function setNone() {
   render()
 }
 
-onMounted(() => window.addEventListener('mouseup', onMouseUp))
-onUnmounted(() => window.removeEventListener('mouseup', onMouseUp))
+// mousemove tambien en window, no solo en el canvas: si no, arrastrar
+// rapido y salir del lienzo antes de soltar el click dejaba la linea
+// "pegada" sin seguir al mouse hasta volver a entrar -- bug reportado
+// ("se me queda el click pegado y sigue arrastrado aunque sali de ella").
+onMounted(() => {
+  window.addEventListener('mousemove', onMouseMove)
+  window.addEventListener('mouseup', onMouseUp)
+})
+onUnmounted(() => {
+  window.removeEventListener('mousemove', onMouseMove)
+  window.removeEventListener('mouseup', onMouseUp)
+})
 </script>
 
 <template>
@@ -161,6 +195,7 @@ onUnmounted(() => window.removeEventListener('mouseup', onMouseUp))
       <p class="hint">{{ strings.tileAboveCharSplitDialog.hint(localId) }}</p>
       <div class="toolbar">
         <Button :label="strings.tileAboveCharSplitDialog.none" text size="small" :disabled="previewSplit <= 0" @click="setNone"/>
+        <InputNumber v-model="previewPercent" size="small" :min="0" :max="100" suffix="%" class="percent-input"/>
         <Button :label="strings.tileAboveCharSplitDialog.wholeTile" text size="small" :disabled="previewSplit >= 1" @click="setWholeTile"/>
         <span class="zoom-group">
           <Button icon="pi pi-search-minus" text size="small" :disabled="zoom === ZOOM_STEPS[0]"
@@ -170,8 +205,8 @@ onUnmounted(() => window.removeEventListener('mouseup', onMouseUp))
                   :title="strings.tileCollisionDialog.zoomIn" @click="zoomIn"/>
         </span>
       </div>
-      <div class="canvas-wrap">
-        <canvas ref="canvasRef" @mousedown="onMouseDown" @mousemove="onMouseMove"></canvas>
+      <div class="canvas-wrap" @wheel="onWheel">
+        <canvas ref="canvasRef" @mousedown="onMouseDown"></canvas>
       </div>
       <p class="hint">{{ strings.tileAboveCharSplitDialog.percent(Math.round(previewSplit * 100)) }}</p>
     </template>
@@ -193,6 +228,10 @@ onUnmounted(() => window.removeEventListener('mouseup', onMouseUp))
   align-items: center;
   gap: 0.5rem;
   margin-bottom: 0.6rem;
+}
+
+.percent-input {
+  width: 6rem;
 }
 
 .zoom-group {

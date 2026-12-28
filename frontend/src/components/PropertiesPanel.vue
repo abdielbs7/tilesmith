@@ -140,8 +140,11 @@ function onTypeChange(prop) {
         </template>
       </div>
       <div v-else class="opacity-field">
-        <label>{{ strings.propertiesPanel.opacity(opacityPercent) }}</label>
-        <Slider v-model="opacityPercent" :min="0" :max="100"/>
+        <label>{{ strings.propertiesPanel.opacity }}</label>
+        <div class="opacity-row">
+          <InputNumber v-model="opacityPercent" size="small" :min="0" :max="100" suffix="%" class="percent-input"/>
+          <Slider v-model="opacityPercent" :min="0" :max="100" class="opacity-slider"/>
+        </div>
       </div>
 
       <div class="props-toolbar">
@@ -258,6 +261,21 @@ function onTypeChange(prop) {
 
 .opacity-field {
   font-size: 0.85rem;
+}
+
+.opacity-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.opacity-row .percent-input {
+  width: 5.5rem;
+  flex-shrink: 0;
+}
+
+.opacity-row .opacity-slider {
+  flex: 1;
 }
 
 .opacity-field label {
