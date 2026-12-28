@@ -264,18 +264,23 @@ function onTypeChange(prop) {
 }
 
 .opacity-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 5.5rem 1fr;
   align-items: center;
   gap: 0.6rem;
 }
 
 .opacity-row .percent-input {
-  width: 5.5rem;
-  flex-shrink: 0;
+  width: 100%;
+  min-width: 0;
+}
+
+.opacity-row .percent-input :deep(input) {
+  min-width: 0;
 }
 
 .opacity-row .opacity-slider {
-  flex: 1;
+  width: 100%;
 }
 
 .opacity-field label {

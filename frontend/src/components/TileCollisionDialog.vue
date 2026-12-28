@@ -421,10 +421,11 @@ onUnmounted(() => {
 .canvas-wrap {
   display: flex;
   justify-content: center;
+  align-items: center;
   background: repeating-conic-gradient(rgba(255, 255, 255, 0.06) 0% 25%, transparent 0% 50%) 50% / 16px 16px;
   padding: 0.5rem;
   border-radius: 4px;
-  max-height: 65vh;
+  height: 65vh;
   overflow: auto;
 }
 
