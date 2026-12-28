@@ -187,48 +187,98 @@ export function removeCollisionShape(tilesetIndex, localId, shapeIndex) {
 }
 
 // --- Dibujar arriba del personaje ------------------------------------------
-// Propiedad personalizada de TILE (no de capa) "aboveChar", tipo bool, mismo
-// nombre que ya usa Layer.AboveChar() del lado del juego (tilemap/map.go)
-// para una capa entera -- esto es la version por tile individual: el motor
-// la revisa celda por celda al dibujar (no por capa completa), asi que un
-// tile marcado se ve siempre encima del personaje sin importar en que capa
-// este pintado ni que otros tiles comparta esa capa.
+// Propiedad personalizada de TILE (no de capa) "aboveCharSplit", tipo float
+// 0..1: que fraccion del tile, CONTADA DESDE ARRIBA, se dibuja por encima
+// del personaje (0 = nada, 1 = el tile entero, un valor intermedio = un
+// corte horizontal). Reemplaza al booleano "aboveChar" de antes (tile
+// entero o nada): un tile puede mezclar, por ejemplo, la cornisa de un
+// techo (debe tapar al personaje) con la parte de pared justo debajo (no
+// debe, o el personaje queda escondido donde no corresponde -- bug
+// reportado con capturas de un tile asi). findAboveCharSplitProperty cae al
+// "aboveChar" booleano viejo si no encuentra el nuevo, para no romper un
+// tileset ya guardado con la version anterior; setTileAboveCharSplitIn
+// siempre escribe en el formato nuevo y borra el viejo si estaba, para no
+// dejar los dos a la vez (ambiguo: Tile.AboveCharSplit() del motor, en
+// map.go, le da prioridad al nuevo). Resuelta celda por celda en el motor
+// junto con la de la capa entera (Layer.AboveChar): esa fuerza split=1 sin
+// importar lo que diga el tile.
+//
+// tileAboveCharIn/setTileAboveCharIn (booleanas, "de toda la vida") quedan
+// como wrappers fijos en split=0/1: las sigue usando TileGroupAboveCharDialog.vue
+// para el toggle grupal (entero si/no, sin corte fino por celda -- el corte
+// fino es una operacion por tile, se edita en TilesetPalette.vue).
 
-function findAboveCharProperty(entry) {
+function findAboveCharSplitProperty(entry) {
+  return entry?.properties?.find((p) => p.name === 'aboveCharSplit' && p.type === 'float')
+}
+
+function findLegacyAboveCharProperty(entry) {
   return entry?.properties?.find((p) => p.name === 'aboveChar' && p.type === 'bool')
 }
 
+function clampSplit(value) {
+  return Math.min(1, Math.max(0, value))
+}
+
+export function tileAboveCharSplitIn(tilesetIndex, localId) {
+  const entry = findTileEntryIn(tilesetIndex, localId)
+  const splitProp = findAboveCharSplitProperty(entry)
+  if (splitProp) return clampSplit(splitProp.value)
+  return findLegacyAboveCharProperty(entry)?.value === true ? 1 : 0
+}
+
+export function tileAboveCharSplit(localId) {
+  return tileAboveCharSplitIn(editor.activeTilesetIndex, localId)
+}
+
+// setTileAboveCharSplitIn fija el corte (0..1) para un tile, en el formato
+// nuevo (aboveCharSplit, float), sacando antes el booleano viejo si estaba
+// (para no dejar ambas propiedades a la vez). Igual que el resto de
+// tile-metadata.js, poda la entrada entera si queda vacia.
+export function setTileAboveCharSplitIn(tilesetIndex, localId, value) {
+  const clamped = clampSplit(value)
+  withUndoSnapshot(() => {
+    const entry = findTileEntryIn(tilesetIndex, localId)
+    const legacyProp = findLegacyAboveCharProperty(entry)
+    if (legacyProp) {
+      entry.properties.splice(entry.properties.indexOf(legacyProp), 1)
+    }
+
+    if (clamped <= 0) {
+      const splitProp = findAboveCharSplitProperty(entry)
+      if (splitProp) {
+        entry.properties.splice(entry.properties.indexOf(splitProp), 1)
+      }
+      if (entry?.properties && !entry.properties.length) delete entry.properties
+      pruneTileEntryIfEmptyIn(tilesetIndex, localId)
+      return
+    }
+
+    const target = findOrCreateTileEntryIn(tilesetIndex, localId)
+    const splitProp = findAboveCharSplitProperty(target)
+    if (splitProp) {
+      splitProp.value = clamped
+    } else {
+      if (!target.properties) target.properties = []
+      target.properties.push({name: 'aboveCharSplit', type: 'float', value: clamped})
+    }
+  })
+}
+
+export function setTileAboveCharSplit(localId, value) {
+  setTileAboveCharSplitIn(editor.activeTilesetIndex, localId, value)
+}
+
 export function tileAboveCharIn(tilesetIndex, localId) {
-  return findAboveCharProperty(findTileEntryIn(tilesetIndex, localId))?.value === true
+  return tileAboveCharSplitIn(tilesetIndex, localId) >= 1
 }
 
 export function tileAboveChar(localId) {
   return tileAboveCharIn(editor.activeTilesetIndex, localId)
 }
 
-// setTileAboveCharIn prende o apaga la propiedad para un tile. Igual que el
-// resto de tile-metadata.js, poda la entrada entera si queda vacia.
 export function setTileAboveCharIn(tilesetIndex, localId, value) {
-  withUndoSnapshot(() => {
-    if (!value) {
-      const entry = findTileEntryIn(tilesetIndex, localId)
-      const prop = findAboveCharProperty(entry)
-      if (prop) {
-        entry.properties.splice(entry.properties.indexOf(prop), 1)
-        if (!entry.properties.length) delete entry.properties
-      }
-      pruneTileEntryIfEmptyIn(tilesetIndex, localId)
-      return
-    }
-    const entry = findOrCreateTileEntryIn(tilesetIndex, localId)
-    const prop = findAboveCharProperty(entry)
-    if (prop) {
-      prop.value = true
-    } else {
-      if (!entry.properties) entry.properties = []
-      entry.properties.push({name: 'aboveChar', type: 'bool', value: true})
-    }
-  })
+  setTileAboveCharSplitIn(tilesetIndex, localId, value ? 1 : 0)
 }
 
 export function setTileAboveChar(localId, value) {

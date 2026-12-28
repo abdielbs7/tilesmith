@@ -1,7 +1,6 @@
 <script setup>
 import {computed, nextTick, onMounted, onUnmounted, ref, watch} from 'vue'
 import Button from 'primevue/button'
-import Checkbox from 'primevue/checkbox'
 import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
@@ -24,8 +23,7 @@ import {
   addAnimationFrame,
   removeAnimationFrame,
   tileCollisionObjects,
-  tileAboveChar,
-  setTileAboveChar,
+  tileAboveCharSplit,
   paletteZoomIn,
   paletteZoomOut,
   activeWangSet,
@@ -47,6 +45,7 @@ import {
 } from '../store/editor'
 import AddTilesetDialog from './AddTilesetDialog.vue'
 import TileCollisionDialog from './TileCollisionDialog.vue'
+import TileAboveCharSplitDialog from './TileAboveCharSplitDialog.vue'
 import TileGroupCollisionDialog from './TileGroupCollisionDialog.vue'
 import TileGroupAboveCharDialog from './TileGroupAboveCharDialog.vue'
 import RenameTilesetDialog from './RenameTilesetDialog.vue'
@@ -58,6 +57,7 @@ const overlayCanvasRef = ref(null)
 const canvasViewportRef = ref(null)
 const showAddTilesetDialog = ref(false)
 const showCollisionDialog = ref(false)
+const showAboveCharSplitDialog = ref(false)
 const renamingIndex = ref(null)
 const terrainCollapsed = ref(false)
 const animCollapsed = ref(false)
@@ -79,7 +79,13 @@ const firstGid = computed(() => editor.mapData?.tilesets?.[editor.activeTilesetI
 const selectedLocalId = computed(() => editor.selectedGid - firstGid.value)
 const selectedFrames = computed(() => tileAnimation(selectedLocalId.value))
 const selectedCollisionCount = computed(() => tileCollisionObjects(selectedLocalId.value).length)
-const selectedAboveChar = computed(() => tileAboveChar(selectedLocalId.value))
+const selectedAboveCharSplit = computed(() => tileAboveCharSplit(selectedLocalId.value))
+const selectedAboveCharLabel = computed(() => {
+  const split = selectedAboveCharSplit.value
+  if (split <= 0) return strings.tilesetPalette.aboveCharNone
+  if (split >= 1) return strings.tilesetPalette.aboveCharWholeTile
+  return strings.tilesetPalette.aboveCharPartial(Math.round(split * 100))
+})
 
 // --- Terrain Sets (solo en modo imagen unica: el asset real que motivo esto
 // es justamente un tileset de transicion de piso de una sola imagen; una
@@ -743,15 +749,15 @@ watch(
         </div>
 
         <div class="above-char-editor">
-          <Checkbox :modelValue="selectedAboveChar" @update:modelValue="setTileAboveChar(selectedLocalId, $event)"
-                    binary inputId="tileAboveChar"/>
-          <label for="tileAboveChar">{{ strings.tilesetPalette.aboveCharLabel }}</label>
+          <span>{{ selectedAboveCharLabel }}</span>
+          <Button :label="strings.tilesetPalette.editAboveChar" icon="pi pi-arrow-up" text size="small" @click="showAboveCharSplitDialog = true"/>
         </div>
       </div>
     </template>
     </template>
     <AddTilesetDialog v-model:visible="showAddTilesetDialog"/>
     <TileCollisionDialog v-model:visible="showCollisionDialog"/>
+    <TileAboveCharSplitDialog v-model:visible="showAboveCharSplitDialog"/>
     <TileGroupCollisionDialog v-model:visible="showTileGroupCollisionDialog" :tileset-index="editor.activeTilesetIndex" :group="editingTileGroup"/>
     <TileGroupAboveCharDialog v-model:visible="showTileGroupAboveCharDialog" :tileset-index="editor.activeTilesetIndex" :group="editingTileGroup"/>
     <RenameTilesetDialog
@@ -987,13 +993,9 @@ watch(
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: space-between;
   font-size: 0.85rem;
   opacity: 0.8;
-}
-
-.above-char-editor label {
-  cursor: pointer;
 }
 
 .canvas-stack {
