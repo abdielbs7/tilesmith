@@ -6,7 +6,7 @@ import (
 	"tilesmith/backend/mapjson"
 )
 
-// tileLayer arma una capa de tiles mínima, del tamaño exacto de data.
+// tileLayer arma una capa de tiles minima, del tamano exacto de data.
 func tileLayer(name string, width, height int, data []int) mapjson.Layer {
 	return mapjson.Layer{
 		Data: data, Width: width, Height: height,
@@ -34,7 +34,7 @@ func layerByName(m *mapjson.Map, name string) *mapjson.Layer {
 
 func TestApplyStampsWildcardRule(t *testing.T) {
 	// Regla de 3 celdas: A _ A -> _ B _ (B solo en el medio, A es "lo que
-	// sea que ya esté ahí" no importa, 0 = comodín).
+	// sea que ya este ahi" no importa, 0 = comodin).
 	const A, B = 1, 2
 	ruleMap := miniMap(3, 1, 1,
 		tileLayer("input_Ground", 3, 1, []int{A, 0, A}),
@@ -47,14 +47,14 @@ func TestApplyStampsWildcardRule(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 	if applied != 3 {
-		t.Fatalf("applied = %d, quería 3 (col 0, 1 y 2 matchean)", applied)
+		t.Fatalf("applied = %d, queria 3 (col 0, 1 y 2 matchean)", applied)
 	}
 
 	got := layerByName(&target, "Ground").Data
 	want := []int{A, B, B, B, A}
 	for i := range want {
 		if got[i] != want[i] {
-			t.Errorf("Ground[%d] = %d, quería %d (resultado = %v)", i, got[i], want[i], got)
+			t.Errorf("Ground[%d] = %d, queria %d (resultado = %v)", i, got[i], want[i], got)
 		}
 	}
 }
@@ -67,16 +67,16 @@ func TestApplyInputNotBlocksMatch(t *testing.T) {
 		tileLayer("output_Ground", 2, 1, []int{0, 9}),
 	)
 
-	// Con C en la posición que prohíbe inputnot, no debería matchear en
-	// ningún lado (col 0 lo bloquea inputnot, col 1 ya falla el input).
+	// Con C en la posicion que prohibe inputnot, no deberia matchear en
+	// ningun lado (col 0 lo bloquea inputnot, col 1 ya falla el input).
 	blocked := miniMap(3, 1, 1, tileLayer("Ground", 3, 1, []int{A, C, A}))
 	if applied, err := Apply(&blocked, 1, &ruleMap, 1); err != nil {
 		t.Fatalf("Apply (blocked): %v", err)
 	} else if applied != 0 {
-		t.Errorf("applied = %d, quería 0: inputnot debería haber bloqueado el único lugar donde el input matchea", applied)
+		t.Errorf("applied = %d, queria 0: inputnot deberia haber bloqueado el unico lugar donde el input matchea", applied)
 	}
 
-	// La misma regla, sin C en esa posición, sí debería matchear en col 0.
+	// La misma regla, sin C en esa posicion, si deberia matchear en col 0.
 	const D = 3
 	allowed := miniMap(3, 1, 1, tileLayer("Ground", 3, 1, []int{A, D, A}))
 	applied, err := Apply(&allowed, 1, &ruleMap, 1)
@@ -84,7 +84,7 @@ func TestApplyInputNotBlocksMatch(t *testing.T) {
 		t.Fatalf("Apply (allowed): %v", err)
 	}
 	if applied != 1 {
-		t.Fatalf("applied = %d, quería 1", applied)
+		t.Fatalf("applied = %d, queria 1", applied)
 	}
 }
 
@@ -95,7 +95,7 @@ func TestApplyMultipleRulesAndCreatesOutputLayer(t *testing.T) {
 		tileLayer("input_Ground", 5, 1, []int{A, 0, 0, 0, A2}),
 		tileLayer("output_Nuevo", 5, 1, []int{B, 0, 0, 0, C}),
 	)
-	// El mapa destino no tiene ninguna capa "Nuevo" todavía.
+	// El mapa destino no tiene ninguna capa "Nuevo" todavia.
 	target := miniMap(3, 1, 1, tileLayer("Ground", 3, 1, []int{A, A2, A}))
 
 	applied, err := Apply(&target, 1, &ruleMap, 1)
@@ -103,21 +103,21 @@ func TestApplyMultipleRulesAndCreatesOutputLayer(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 	if applied != 3 {
-		t.Fatalf("applied = %d, quería 3 (regla A en col 0 y 2, regla A2 en col 1)", applied)
+		t.Fatalf("applied = %d, queria 3 (regla A en col 0 y 2, regla A2 en col 1)", applied)
 	}
 
 	nuevo := layerByName(&target, "Nuevo")
 	if nuevo == nil {
-		t.Fatal("la capa de salida 'Nuevo' no se creó")
+		t.Fatal("la capa de salida 'Nuevo' no se creo")
 	}
 	want := []int{B, C, B}
 	for i := range want {
 		if nuevo.Data[i] != want[i] {
-			t.Errorf("Nuevo[%d] = %d, quería %d (resultado = %v)", i, nuevo.Data[i], want[i], nuevo.Data)
+			t.Errorf("Nuevo[%d] = %d, queria %d (resultado = %v)", i, nuevo.Data[i], want[i], nuevo.Data)
 		}
 	}
 	if len(target.Layers) != 2 {
-		t.Errorf("len(Layers) = %d, quería 2 (Ground + Nuevo)", len(target.Layers))
+		t.Errorf("len(Layers) = %d, queria 2 (Ground + Nuevo)", len(target.Layers))
 	}
 }
 
@@ -141,10 +141,10 @@ func TestApplyTranslatesGidsAcrossDifferentFirstGid(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 	if applied != 1 {
-		t.Fatalf("applied = %d, quería 1: el mismo tile local con firstgid distinto debería matchear", applied)
+		t.Fatalf("applied = %d, queria 1: el mismo tile local con firstgid distinto deberia matchear", applied)
 	}
 	if got := layerByName(&target, "Ground").Data[0]; got != targetGid {
-		t.Errorf("Ground[0] = %d, quería %d (el gid escrito tiene que estar en el espacio de gids del destino)", got, targetGid)
+		t.Errorf("Ground[0] = %d, queria %d (el gid escrito tiene que estar en el espacio de gids del destino)", got, targetGid)
 	}
 }
 
@@ -161,13 +161,13 @@ func TestApplyNoMatchLeavesTargetUnchanged(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 	if applied != 0 {
-		t.Fatalf("applied = %d, quería 0", applied)
+		t.Fatalf("applied = %d, queria 0", applied)
 	}
 	want := []int{Z, Z}
 	got := layerByName(&target, "Ground").Data
 	for i := range want {
 		if got[i] != want[i] {
-			t.Errorf("Ground[%d] cambió a %d sin que matcheara ninguna regla", i, got[i])
+			t.Errorf("Ground[%d] cambio a %d sin que matcheara ninguna regla", i, got[i])
 		}
 	}
 }

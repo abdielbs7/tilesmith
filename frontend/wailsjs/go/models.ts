@@ -1,4 +1,4 @@
-export namespace backend {
+export namespace mapio {
 	
 	export class AddTilesetParams {
 	    mapData: mapjson.Map;
@@ -40,13 +40,14 @@ export namespace backend {
 		    return a;
 		}
 	}
-	export class TilesetBundle {
+	export class Bundle {
 	    tileset: mapjson.Tileset;
 	    tilesetImageDataUrl?: string;
 	    tileImageUrls?: Record<string, string>;
+	    imageSubdir?: string;
 	
 	    static createFrom(source: any = {}) {
-	        return new TilesetBundle(source);
+	        return new Bundle(source);
 	    }
 	
 	    constructor(source: any = {}) {
@@ -54,6 +55,7 @@ export namespace backend {
 	        this.tileset = this.convertValues(source["tileset"], mapjson.Tileset);
 	        this.tilesetImageDataUrl = source["tilesetImageDataUrl"];
 	        this.tileImageUrls = source["tileImageUrls"];
+	        this.imageSubdir = source["imageSubdir"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -76,7 +78,7 @@ export namespace backend {
 	}
 	export class AddTilesetResult {
 	    mapData: mapjson.Map;
-	    addedTileset: TilesetBundle;
+	    addedTileset: Bundle;
 	
 	    static createFrom(source: any = {}) {
 	        return new AddTilesetResult(source);
@@ -85,7 +87,7 @@ export namespace backend {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.mapData = this.convertValues(source["mapData"], mapjson.Map);
-	        this.addedTileset = this.convertValues(source["addedTileset"], TilesetBundle);
+	        this.addedTileset = this.convertValues(source["addedTileset"], Bundle);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -172,18 +174,21 @@ export namespace backend {
 		    return a;
 		}
 	}
-	export class EditorState {
-	    mapData: mapjson.Map;
-	    tilesets: TilesetBundle[];
+	
+	export class DeleteTilesetFilesParams {
+	    mapPath: string;
+	    source: string;
+	    tileset: mapjson.Tileset;
 	
 	    static createFrom(source: any = {}) {
-	        return new EditorState(source);
+	        return new DeleteTilesetFilesParams(source);
 	    }
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.mapData = this.convertValues(source["mapData"], mapjson.Map);
-	        this.tilesets = this.convertValues(source["tilesets"], TilesetBundle);
+	        this.mapPath = source["mapPath"];
+	        this.source = source["source"];
+	        this.tileset = this.convertValues(source["tileset"], mapjson.Tileset);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -203,6 +208,54 @@ export namespace backend {
 		    }
 		    return a;
 		}
+	}
+	export class EditorState {
+	    mapData: mapjson.Map;
+	    tilesets: Bundle[];
+	
+	    static createFrom(source: any = {}) {
+	        return new EditorState(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.mapData = this.convertValues(source["mapData"], mapjson.Map);
+	        this.tilesets = this.convertValues(source["tilesets"], Bundle);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Layout {
+	    projectRoot: string;
+	    tilesetsDir: string;
+	    imagesDir: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Layout(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.projectRoot = source["projectRoot"];
+	        this.tilesetsDir = source["tilesetsDir"];
+	        this.imagesDir = source["imagesDir"];
+	    }
 	}
 	export class NewMapParams {
 	    tilesetImagePath: string;
@@ -224,6 +277,60 @@ export namespace backend {
 	        this.tileHeight = source["tileHeight"];
 	        this.mapWidth = source["mapWidth"];
 	        this.mapHeight = source["mapHeight"];
+	    }
+	}
+	export class RenameTilesetParams {
+	    mapPath: string;
+	    oldSource: string;
+	    tileset: mapjson.Tileset;
+	    newName: string;
+	    newImageSubdir: string;
+	    layout: Layout;
+	
+	    static createFrom(source: any = {}) {
+	        return new RenameTilesetParams(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.mapPath = source["mapPath"];
+	        this.oldSource = source["oldSource"];
+	        this.tileset = this.convertValues(source["tileset"], mapjson.Tileset);
+	        this.newName = source["newName"];
+	        this.newImageSubdir = source["newImageSubdir"];
+	        this.layout = this.convertValues(source["layout"], Layout);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class RenameTilesetResult {
+	    newSource: string;
+	    newImage: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RenameTilesetResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.newSource = source["newSource"];
+	        this.newImage = source["newImage"];
 	    }
 	}
 
@@ -307,6 +414,9 @@ export namespace mapjson {
 	    ellipse?: boolean;
 	    gid?: number;
 	    text?: ObjectText;
+	    sourceLayerId?: number;
+	    tileGroupId?: number;
+	    tilesetSource?: string;
 	    properties?: Property[];
 	
 	    static createFrom(source: any = {}) {
@@ -328,6 +438,9 @@ export namespace mapjson {
 	        this.ellipse = source["ellipse"];
 	        this.gid = source["gid"];
 	        this.text = this.convertValues(source["text"], ObjectText);
+	        this.sourceLayerId = source["sourceLayerId"];
+	        this.tileGroupId = source["tileGroupId"];
+	        this.tilesetSource = source["tilesetSource"];
 	        this.properties = this.convertValues(source["properties"], Property);
 	    }
 	
@@ -482,6 +595,28 @@ export namespace mapjson {
 	
 	
 	
+	export class Shape {
+	    x: number;
+	    y: number;
+	    width: number;
+	    height: number;
+	    ellipse?: boolean;
+	    point?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Shape(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.x = source["x"];
+	        this.y = source["y"];
+	        this.width = source["width"];
+	        this.height = source["height"];
+	        this.ellipse = source["ellipse"];
+	        this.point = source["point"];
+	    }
+	}
 	export class TileObjectGroup {
 	    type: string;
 	    draworder: string;
@@ -523,6 +658,7 @@ export namespace mapjson {
 	    imagewidth?: number;
 	    animation?: Frame[];
 	    objectgroup?: TileObjectGroup;
+	    properties?: Property[];
 	
 	    static createFrom(source: any = {}) {
 	        return new Tile(source);
@@ -536,6 +672,47 @@ export namespace mapjson {
 	        this.imagewidth = source["imagewidth"];
 	        this.animation = this.convertValues(source["animation"], Frame);
 	        this.objectgroup = this.convertValues(source["objectgroup"], TileObjectGroup);
+	        this.properties = this.convertValues(source["properties"], Property);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class TileGroup {
+	    id?: number;
+	    name: string;
+	    tile: number;
+	    width: number;
+	    height: number;
+	    collision?: Shape[];
+	
+	    static createFrom(source: any = {}) {
+	        return new TileGroup(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.tile = source["tile"];
+	        this.width = source["width"];
+	        this.height = source["height"];
+	        this.collision = this.convertValues(source["collision"], Shape);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -644,6 +821,8 @@ export namespace mapjson {
 	    imagewidth?: number;
 	    imageheight?: number;
 	    wangsets?: WangSet[];
+	    tilegroups?: TileGroup[];
+	    nextTileGroupId?: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Tileset(source);
@@ -667,6 +846,8 @@ export namespace mapjson {
 	        this.imagewidth = source["imagewidth"];
 	        this.imageheight = source["imageheight"];
 	        this.wangsets = this.convertValues(source["wangsets"], WangSet);
+	        this.tilegroups = this.convertValues(source["tilegroups"], TileGroup);
+	        this.nextTileGroupId = source["nextTileGroupId"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -690,6 +871,84 @@ export namespace mapjson {
 	
 	
 	
+
+}
+
+export namespace project {
+	
+	export class Project {
+	    name: string;
+	    tilesetsDir: string;
+	    imagesDir: string;
+	    mapPath?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Project(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.tilesetsDir = source["tilesetsDir"];
+	        this.imagesDir = source["imagesDir"];
+	        this.mapPath = source["mapPath"];
+	    }
+	}
+	export class State {
+	    project: Project;
+	    path: string;
+	    rootDir: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new State(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.project = this.convertValues(source["project"], Project);
+	        this.path = source["path"];
+	        this.rootDir = source["rootDir"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
+export namespace settings {
+	
+	export class Settings {
+	    language: string;
+	    dark: boolean;
+	    accent: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Settings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.language = source["language"];
+	        this.dark = source["dark"];
+	        this.accent = source["accent"];
+	    }
+	}
 
 }
 

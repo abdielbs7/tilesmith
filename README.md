@@ -1,29 +1,39 @@
 # Tilesmith
 
-Editor de mapas de tiles multiplataforma, escrito en Go. Backend/shell con [Wails](https://wails.io/), interfaz en Vue 3 + PrimeVue.
+Cross-platform tile map editor, written in Go. Backend/shell with [Wails](https://wails.io/), interface in Vue 3 + PrimeVue.
 
-## Qué es esto
+![Tilesmith screenshot](docs/example-map.png)
 
-Tilesmith es una reimplementación independiente, desde cero, de un editor de mapas de tiles al estilo [Tiled](https://www.mapeditor.org/). No es un port línea por línea del código fuente de Tiled (que es C++/Qt, con una arquitectura de UI muy distinta a Wails+Vue) — eso no sería ni viable ni razonable como punto de partida.
+## What this is
 
-Lo que sí tomamos de Tiled como referencia:
+Tilesmith is a standalone tile map editor: paint layers, manage tilesets, delete and reorganize them with full undo, group maps and assets into projects, all from a native desktop app.
 
-- **El formato de archivo** (mapas y tilesets en JSON: `tiledversion`, `firstgid`, `compressionlevel`, `nextlayerid`, `nextobjectid`, `renderorder`, etc.) como objetivo de compatibilidad, para poder abrir/guardar mapas intercambiables con Tiled.
-- **El set de funcionalidades** de la versión estable actual, **Tiled 1.12.2** (27 de mayo de 2026, rama 1.12 iniciada en marzo de 2026 con soporte de orientación de mapa "Oblique"), como referencia de alcance — no como código a traducir.
+Its map/tileset JSON format is compatible with [Tiled](https://www.mapeditor.org/)'s (`tiledversion`, `firstgid`, `compressionlevel`, `nextlayerid`, `nextobjectid`, `renderorder`, etc.), so files are interchangeable with it and with other tools that read the same format — the sibling project [`rpg-go`](../rpg-go) already consumes it via its `mapjson` package. Past that interop boundary, Tilesmith's own feature set, editor behavior and UI are its own: an independent implementation in Go/Vue, not a port of anything.
 
-Esto ya está parcialmente probado: el proyecto hermano [`rpg-go`](../rpg-go) consume este mismo formato JSON de Tiled en su paquete `mapjson`, así que el objetivo de compatibilidad no parte de cero.
+## What you can do
+
+**Layers and the objects inside them.** Tile and object layers reorder, lock and toggle visibility independently; each object layer expands in the Capas tree to show its own objects, selectable and draggable between layers.
+
+![Layers panel with per-layer visibility toggles and a two-level tree of layers and objects](docs/layers.png)
+
+![An object layer expanded, with its individual stamped objects outlined and selectable](docs/layer-show-object.png)
+
+**Three ways to attach collision**, each covering a different case: per-tile (shared by every cell painted with that tile), a free-standing map layer for invisible walls that aren't any object, and per-object for anything that should carry its own hitbox wherever it moves. All three draw live on the map canvas with "Ver colisiones", no separate preview needed.
+
+![Collision shapes drawn live over tiles and objects on the map](docs/show-layers-object-collision.png)
+
+**Tile groups** stamp a whole multi-tile block (a house, a crate pile) in one click. Their collision shape is a live reference back to the group's template, not a copy: edit it once and every copy already stamped on the map updates together.
+
+![Editing a tile group's collision shape, shared live by every stamped copy](docs/edit-collision-object.png)
 
 ## Stack
 
-- **Backend / shell de escritorio**: Go + [Wails](https://wails.io/) (sin Electron, sin Dart/Flutter)
+- **Backend / desktop shell**: Go + [Wails](https://wails.io/) (no Electron, no Dart/Flutter)
 - **Frontend**: Vue 3 + Vite
-- **UI**: [PrimeVue](https://primevue.org/) (modo con tema propio, sin Tailwind) + PrimeIcons
+- **UI**: [PrimeVue](https://primevue.org/) (own-theme mode, no Tailwind) + PrimeIcons
 
-## Créditos
+## License
 
-Este proyecto está inspirado en [Tiled](https://www.mapeditor.org/) ([repositorio](https://github.com/mapeditor/tiled)), creado por Thorbjørn Lindeijer y colaboradores.
+[AGPL-3.0](LICENSE). Anyone can use, study and modify Tilesmith freely — including running a service built on it — but a distributed or publicly-served modified version must stay under the same license and keep its source available: it can't be forked into a closed, proprietary product.
 
-- La aplicación Tiled se distribuye bajo **GPLv2**.
-- La librería `libtiled` se distribuye bajo **BSD**.
-
-Tilesmith no copia el código fuente de Tiled: es una implementación propia en Go/Vue que apunta a compatibilidad de formato y funcionalidad. **Tilesmith no es un proyecto oficial de Tiled ni está afiliado o respaldado por su equipo.**
+Tilesmith is not affiliated with or endorsed by the Tiled project.

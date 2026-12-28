@@ -10,24 +10,48 @@ export function ApplyAutoMap(arg1) {
   return window['go']['backend']['App']['ApplyAutoMap'](arg1);
 }
 
+export function DeleteTilesetFiles(arg1) {
+  return window['go']['backend']['App']['DeleteTilesetFiles'](arg1);
+}
+
+export function LoadSettings() {
+  return window['go']['backend']['App']['LoadSettings']();
+}
+
 export function NewMap(arg1) {
   return window['go']['backend']['App']['NewMap'](arg1);
 }
 
-export function OpenMap(arg1) {
-  return window['go']['backend']['App']['OpenMap'](arg1);
+export function NewProject(arg1, arg2, arg3, arg4) {
+  return window['go']['backend']['App']['NewProject'](arg1, arg2, arg3, arg4);
+}
+
+export function OpenMap(arg1, arg2) {
+  return window['go']['backend']['App']['OpenMap'](arg1, arg2);
+}
+
+export function OpenProject(arg1) {
+  return window['go']['backend']['App']['OpenProject'](arg1);
 }
 
 export function PickAutoMapRuleFile() {
   return window['go']['backend']['App']['PickAutoMapRuleFile']();
 }
 
-export function PickMapFileToOpen() {
-  return window['go']['backend']['App']['PickMapFileToOpen']();
+export function PickMapFileToOpen(arg1) {
+  return window['go']['backend']['App']['PickMapFileToOpen'](arg1);
 }
 
-export function PickMapSaveLocation(arg1) {
-  return window['go']['backend']['App']['PickMapSaveLocation'](arg1);
+export function PickMapSaveLocation(arg1, arg2) {
+  return window['go']['backend']['App']['PickMapSaveLocation'](arg1, arg2);
+}
+
+export function PickNewProjectFolder() {
+  return window['go']['backend']['App']['PickNewProjectFolder']();
+}
+
+export function PickPropertyFile() {
+  return window['go']['backend']['App']['PickPropertyFile']();
 }
 
 export function PickTilesetImage() {
@@ -38,6 +62,14 @@ export function PickTilesetImages() {
   return window['go']['backend']['App']['PickTilesetImages']();
 }
 
-export function SaveMap(arg1, arg2) {
-  return window['go']['backend']['App']['SaveMap'](arg1, arg2);
+export function RenameTileset(arg1) {
+  return window['go']['backend']['App']['RenameTileset'](arg1);
+}
+
+export function SaveMap(arg1, arg2, arg3) {
+  return window['go']['backend']['App']['SaveMap'](arg1, arg2, arg3);
+}
+
+export function SaveSettings(arg1) {
+  return window['go']['backend']['App']['SaveSettings'](arg1);
 }
